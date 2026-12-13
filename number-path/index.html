@@ -181,7 +181,8 @@
     <div class="field">
       <label for="pageSize">Paper size</label>
       <select id="pageSize">
-        <option value="A4">A4</option>
+        <option value="A3">A3</option>
+        <option value="A4" selected>A4</option>
         <option value="A5">A5</option>
         <option value="KDP_6x9">KDP 6" &times; 9"</option>
         <option value="KDP_8_5x11">KDP 8.5" &times; 11"</option>
@@ -208,8 +209,13 @@
       </div>
     </div>
     <div class="checkboxRow">
+      <input type="checkbox" id="includeCover" checked>
+      <label for="includeCover" style="margin:0; text-transform:none; letter-spacing:normal; font-size:0.9rem;">Include cover page ("How to Solve Number Path Puzzles")</label>
+    </div>
+    <p style="font-size:.8rem; margin:2px 0 8px; opacity:.75;">The cover is a separate section at the front. It is not numbered, so the first puzzle is still page 1. Switch it off and the first page of the PDF is the first puzzle.</p>
+    <div class="checkboxRow">
       <input type="checkbox" id="includeInstructions" checked>
-      <label for="includeInstructions" style="margin:0; text-transform:none; letter-spacing:normal; font-size:0.9rem;">Include instructions paragraph</label>
+      <label for="includeInstructions" style="margin:0; text-transform:none; letter-spacing:normal; font-size:0.9rem;">Include rules paragraph (on the cover, and above the first puzzle)</label>
     </div>
     <div class="field">
       <label for="instructionsText">Instructions text (optional override)</label>
@@ -1216,6 +1222,7 @@ self.onmessage = function (ev) {
   const PT_PER_IN = 72;
 
   const PAGE_SIZES = {
+    A3: { width: 841.89, height: 1190.55 },
     A4: { width: 595.28, height: 841.89 },
     A5: { width: 419.53, height: 595.28 },
     KDP_6x9: { width: 6 * PT_PER_IN, height: 9 * PT_PER_IN },
@@ -1447,11 +1454,124 @@ self.onmessage = function (ev) {
   // buildWorksheetPDF
   // ---------------------------------------------------------------------
 
+  // ---------------------------------------------------------------------
+  // Cover page: "How to Solve Number Path Puzzles". A single page placed
+  // before the puzzles. It is its own section: it is not numbered and does
+  // not count towards puzzle page numbers or margin alternation.
+  // ---------------------------------------------------------------------
+
+  const COVER_STEPS = [
+    'Some squares are already filled in. They are shaded grey and are your clues.',
+    'Fill in the empty squares so that the numbers 1, 2, 3, ... run in order, using every square exactly once.',
+    'Each number must touch the next one along a full edge: up, down, left or right. Touching at a corner does not count.',
+  ];
+  const COVER_HINTS = [
+    'Count the gap between clues. If 4 and 9 are both given, the path takes exactly five steps to get from one to the other.',
+    'Squares in corners, or with filled squares around them, have few neighbours. Work out what can go there first.',
+    'Never leave a square cut off. Every empty square must still be reachable by the path.',
+    'Use a pencil, and rub out if you reach a dead end.',
+  ];
+  // Worked example: 4x4 snake, clues 1, 8 and 16 (this puzzle has a single solution).
+  const COVER_EXAMPLE_SOLUTION = [1, 2, 3, 4, 8, 7, 6, 5, 9, 10, 11, 12, 16, 15, 14, 13];
+  const COVER_EXAMPLE_CLUES = [1, 8, 16];
+
+  function addCoverPage(doc, font, boldFont, { pageSize, margins, title, subtitle, instructionsText, includeInstructions }) {
+    const { width, height } = pageDims(pageSize);
+    const page = doc.addPage([width, height]);
+    const area = contentArea(pageSize, margins, 0);
+    const solution = new Map();
+    const clues = new Map();
+    COVER_EXAMPLE_SOLUTION.forEach((n, i) => {
+      solution.set(i, n);
+      if (COVER_EXAMPLE_CLUES.includes(n)) clues.set(i, n);
+    });
+
+    // Shrink the text until the whole page fits (A5 and KDP 6x9 are small).
+    const base = Math.max(0.8, Math.min(1.8, area.width / 480));
+    let fs = 11 * base;
+    let plan;
+    for (; fs >= 7; fs -= 0.5) {
+      const lh = fs * 1.35;
+      const indent = fs * 1.6;
+      const blocks = [];
+      let h = 0;
+      const addPara = (text, ind, bullet) => {
+        const lines = wrapText(text, font, fs, area.width - ind);
+        blocks.push({ lines, ind, bullet });
+        h += lines.length * lh + lh * 0.45;
+      };
+      let titleSize = Math.min(26 * base, fs * 2.4);
+      const titleLines = wrapText('How to Solve Number Path Puzzles', boldFont, titleSize, area.width);
+      const headH = titleLines.length * titleSize * 1.15 + (subtitle ? fs * 1.6 : 0) + fs * 0.8;
+      if (includeInstructions && instructionsText) addPara(instructionsText, 0, null);
+      const headingGap = lh * 1.5;
+      h += headingGap; // "The rules"
+      COVER_STEPS.forEach((t, i) => addPara(t, indent, String(i + 1) + '.'));
+      h += headingGap; // "Hints"
+      COVER_HINTS.forEach((t) => addPara(t, indent, '-'));
+      const captionH = lh * 1.6;
+      const remaining = area.height - headH - h - captionH - fs * 2;
+      const gridSize = Math.min(remaining, (area.width - fs * 2) / 2, 210 * base);
+      plan = { fs, lh, indent, blocks, titleSize, titleLines, headH, headingGap, captionH, gridSize };
+      if (gridSize >= 90 * Math.min(base, 1.2)) break;
+    }
+    const { lh, indent, blocks, titleSize, titleLines, headH, headingGap, gridSize } = plan;
+    fs = plan.fs;
+    let y = area.y + area.height;
+    for (const line of titleLines) {
+      y -= titleSize * 1.15;
+      page.drawText(line, { x: area.x, y: y + titleSize * 0.2, size: titleSize, font: boldFont, color: BLACK });
+    }
+    y -= fs * 0.4;
+    if (subtitle) {
+      y -= fs * 1.2;
+      page.drawText(subtitle, { x: area.x, y, size: fs, font, color: BLACK });
+    }
+    y -= fs * 0.4;
+    page.drawLine({ start: { x: area.x, y }, end: { x: area.x + area.width, y }, thickness: 1, color: BLACK });
+    y -= lh;
+
+    const drawBlock = (b) => {
+      b.lines.forEach((line, i) => {
+        y -= lh;
+        if (i === 0 && b.bullet) page.drawText(b.bullet, { x: area.x + (b.bullet === '-' ? fs * 0.5 : 0), y, size: fs, font: boldFont, color: BLACK });
+        page.drawText(line, { x: area.x + b.ind, y, size: fs, font, color: BLACK });
+      });
+      y -= lh * 0.45;
+    };
+    let bi = 0;
+    if (includeInstructions && instructionsText) drawBlock(blocks[bi++]);
+    y -= lh * 0.3;
+    page.drawText('The rules', { x: area.x, y: y - lh * 0.6, size: fs * 1.2, font: boldFont, color: BLACK });
+    y -= headingGap * 0.8;
+    COVER_STEPS.forEach(() => drawBlock(blocks[bi++]));
+    y -= lh * 0.2;
+    page.drawText('Hints', { x: area.x, y: y - lh * 0.6, size: fs * 1.2, font: boldFont, color: BLACK });
+    y -= headingGap * 0.8;
+    COVER_HINTS.forEach(() => drawBlock(blocks[bi++]));
+
+    // Worked example: puzzle on the left, solution on the right.
+    const gap = Math.max(fs * 2, (area.width - 2 * gridSize) / 3);
+    const gx1 = area.x + gap;
+    const gx2 = gx1 + gridSize + gap;
+    const capY = y - lh * 0.8;
+    const gy = capY - fs * 0.8 - gridSize;
+    const cap = (text, gx) => {
+      const w = boldFont.widthOfTextAtSize(text, fs);
+      page.drawText(text, { x: gx + (gridSize - w) / 2, y: capY, size: fs, font: boldFont, color: BLACK });
+    };
+    cap('Example puzzle', gx1);
+    cap('Solution', gx2);
+    drawNumberPathGrid(page, { x: gx1, y: gy, size: gridSize, rows: 4, cols: 4, clues, solution: null, font, boldFont, showSolution: false });
+    drawNumberPathGrid(page, { x: gx2, y: gy, size: gridSize, rows: 4, cols: 4, clues, solution, font, boldFont, showSolution: true });
+  }
+
   async function buildWorksheetPDF({
     puzzles,
     pageSize = 'A4',
     puzzlesPerPage = 1,
     answersPerPage = 4,
+    includeCover = true,
     includeInstructions = true,
     instructionsText = DEFAULT_INSTRUCTIONS,
     title = 'Number Path Puzzles',
@@ -1461,7 +1581,8 @@ self.onmessage = function (ev) {
     const font = await doc.embedFont(StandardFonts.Helvetica);
     const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);
     const margins = marginsFor(pageSize, kdpMode);
-    let pageIndex = 0;
+    let pageIndex = 0; // counts puzzle/answer pages only; the cover is a separate, unnumbered section
+    if (includeCover) addCoverPage(doc, font, boldFont, { pageSize, margins, title, instructionsText, includeInstructions });
 
     // --- Puzzle pages ---
     for (let start = 0; start < puzzles.length; start += puzzlesPerPage) {
@@ -1546,6 +1667,7 @@ self.onmessage = function (ev) {
     pageSize = 'A4',
     puzzlesPerPage = 1,
     answersPerPage = 4,
+    includeCover = true,
     includeInstructions = true,
     instructionsText = DEFAULT_INSTRUCTIONS,
     title = 'Number Path Puzzles',
@@ -1561,26 +1683,10 @@ self.onmessage = function (ev) {
     // Flattened list, in section order, used for the answer-key section and
     // for sequential #N numbering across the whole booklet.
     const allPuzzles = sections ? sections.flatMap((s) => s.puzzles) : puzzles;
-    let pageIndex = 0;
 
-    // --- Title / instructions page ---
-    {
-      const page = doc.addPage([width, height]);
-      const area = contentArea(pageSize, margins, pageIndex);
-      page.drawText(title, { x: area.x, y: area.y + area.height - 60, size: 24, font: boldFont, color: BLACK });
-      if (subtitle) {
-        page.drawText(subtitle, { x: area.x, y: area.y + area.height - 84, size: 13, font, color: BLACK });
-      }
-      if (includeInstructions) {
-        const lines = wrapText(instructionsText, font, 11, area.width);
-        let ly = area.y + area.height - 130;
-        for (const line of lines) {
-          page.drawText(line, { x: area.x, y: ly, size: 11, font, color: BLACK });
-          ly -= 15;
-        }
-      }
-      pageIndex++;
-    }
+    // --- Cover page (separate unnumbered section; puzzles still start at page 1) ---
+    if (includeCover) addCoverPage(doc, font, boldFont, { pageSize, margins, title, subtitle, instructionsText, includeInstructions });
+    let pageIndex = 0;
 
     // --- Puzzle pages ---
     // In sections mode, every page holds puzzles from exactly one difficulty
@@ -1720,6 +1826,7 @@ self.onmessage = function (ev) {
       puzzlesPerPage: Math.max(1, parseInt(el('puzzlesPerPage').value, 10) || 1),
       answersPerPage: Math.max(1, parseInt(el('answersPerPage').value, 10) || 1),
       pageSize: el('pageSize').value,
+      includeCover: el('includeCover').checked,
       includeInstructions: el('includeInstructions').checked,
       instructionsText: el('instructionsText').value.trim() || undefined,
       title: el('titleText').value.trim() || 'Number Path Puzzles',
@@ -1946,6 +2053,7 @@ self.onmessage = function (ev) {
           pageSize: opts.pageSize,
           puzzlesPerPage: opts.puzzlesPerPage,
           answersPerPage: opts.answersPerPage,
+          includeCover: opts.includeCover,
           includeInstructions: opts.includeInstructions,
           instructionsText: opts.instructionsText || NumberPathPDF.DEFAULT_INSTRUCTIONS,
           title: opts.title,
@@ -1973,6 +2081,7 @@ self.onmessage = function (ev) {
         pageSize: opts.pageSize,
         puzzlesPerPage: opts.puzzlesPerPage,
         answersPerPage: opts.answersPerPage,
+        includeCover: opts.includeCover,
         includeInstructions: opts.includeInstructions,
         instructionsText: opts.instructionsText || NumberPathPDF.DEFAULT_INSTRUCTIONS,
         title: opts.title,
