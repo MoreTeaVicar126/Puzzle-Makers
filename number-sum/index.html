@@ -231,6 +231,8 @@
         <option value="9">9</option>
       </select>
     </label>
+    <label style="display:flex; align-items:center; gap:6px;"><input type="checkbox" id="pdfIncludeCover" checked> Include cover page ("How to Solve Number Sum Puzzles")</label>
+    <div class="hint">A separate, unnumbered page at the front. Puzzles still start at page 1; switch it off and the first page is the first puzzle.</div>
     <button id="exportBtn">Download PDF booklet</button>
     <div class="hint">Includes a matching answer-key section at the end. Every puzzle is checked for a unique solution before it's included.</div>
   </section>
@@ -266,6 +268,8 @@
         </select>
       </label>
     </div>
+    <label style="display:flex; align-items:center; gap:6px;"><input type="checkbox" id="kdpIncludeCover" checked> Include cover page ("How to Solve Number Sum Puzzles")</label>
+    <div class="hint">A separate, unnumbered page at the front. Puzzles still start at page 1; switch it off and the first page is the first puzzle.</div>
     <button id="kdpExportBtn">Download KDP PDF</button>
     <div class="hint">6&times;9in trim, no page numbers (the booklet-assembler stamps those), running header alternates to the outer edge, one difficulty+size level per page on the puzzle side, answers pack continuously across levels.</div>
   </section>
@@ -645,8 +649,123 @@ function fitCellSize(n, slotW, slotH, { headerH, instructionsH }) {
  *   layout: { cols, rows } (overrides nUp if provided)
  * }
  */
+/* ---- How-to-solve cover page (shared pattern; self-contained copy) ---- */
+function coverWrap(text, font, size, maxW) {
+  const words = String(text).split(/\s+/); const lines = []; let cur = '';
+  for (const w of words) {
+    const trial = cur ? cur + ' ' + w : w;
+    if (font.widthOfTextAtSize(trial, size) <= maxW || !cur) cur = trial; else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur); return lines;
+}
+// Generic text grid for worked examples. cell(r,c) -> {t, bold, fill(0-1 grey)} or null.
+function coverDrawGrid(page, font, boldFont, rgb, o) {
+  const cs = o.size / Math.max(o.rows, o.cols), gw = cs * o.cols, gh = cs * o.rows;
+  const ox = o.x + (o.size - gw) / 2, oy = o.y + (o.size - gh) / 2, K = rgb(0, 0, 0);
+  for (let r = 0; r < o.rows; r++) for (let c = 0; c < o.cols; c++) {
+    const d = o.cell(r, c) || {}; const cx = ox + c * cs, cy = oy + gh - (r + 1) * cs;
+    if (d.fill !== undefined) page.drawRectangle({ x: cx, y: cy, width: cs, height: cs, color: rgb(d.fill, d.fill, d.fill) });
+    if (d.t !== undefined && d.t !== '') {
+      const f = d.bold ? boldFont : font, fs = Math.min(cs * (d.small ? 0.3 : 0.5), 18 * (o.size / 150 > 1 ? o.size / 150 : 1));
+      const w = f.widthOfTextAtSize(String(d.t), fs);
+      page.drawText(String(d.t), { x: cx + (cs - w) / 2, y: cy + (cs - fs) / 2 + fs * 0.15, size: fs, font: f, color: K });
+    }
+  }
+  const bc = o.boxCols || o.cols, br = o.boxRows || o.rows;
+  for (let i = 1; i < o.cols; i++) page.drawLine({ start: { x: ox + i * cs, y: oy }, end: { x: ox + i * cs, y: oy + gh }, thickness: i % bc === 0 ? 1.8 : 0.7, color: K });
+  for (let i = 1; i < o.rows; i++) page.drawLine({ start: { x: ox, y: oy + gh - i * cs }, end: { x: ox + gw, y: oy + gh - i * cs }, thickness: i % br === 0 ? 1.8 : 0.7, color: K });
+  page.drawRectangle({ x: ox, y: oy, width: gw, height: gh, borderColor: K, borderWidth: 2.4 });
+  return { ox, oy, cs, gw, gh };
+}
+// opts: {pageW,pageH,heading,subtitle,intro,rules[],hints[],examples:[{caption,draw(page,x,y,size)}]}
+function addHowToCover(doc, font, boldFont, rgb, opts) {
+  const { pageW, pageH } = opts, K = rgb(0, 0, 0);
+  const page = doc.addPage([pageW, pageH]);
+  const mx = Math.max(40, pageW * 0.09), my = Math.max(40, pageH * 0.06);
+  const area = { x: mx, y: my, width: pageW - 2 * mx, height: pageH - 2 * my };
+  const base = Math.max(0.8, Math.min(1.8, area.width / 480));
+  const exs = opts.examples || [];
+  let plan, fs;
+  for (fs = 11 * base; fs >= 7; fs -= 0.5) {
+    const lh = fs * 1.35, indent = fs * 1.6, blocks = []; let h = 0;
+    const add = (t, ind, bullet) => { const lines = coverWrap(t, font, fs, area.width - ind); blocks.push({ lines, ind, bullet }); h += lines.length * lh + lh * 0.45; };
+    const titleSize = Math.min(26 * base, fs * 2.4);
+    const titleLines = coverWrap(opts.heading, boldFont, titleSize, area.width);
+    const headH = titleLines.length * titleSize * 1.15 + (opts.subtitle ? fs * 1.6 : 0) + fs * 0.8;
+    if (opts.intro) add(opts.intro, 0, null);
+    const gap = lh * 1.5; h += gap;
+    opts.rules.forEach((t, i) => add(t, indent, (i + 1) + '.'));
+    if (opts.hints && opts.hints.length) { h += gap; opts.hints.forEach((t) => add(t, indent, '-')); }
+    const capH = exs.length ? lh * 1.6 : 0;
+    const n = Math.max(1, exs.length);
+    const gridSize = exs.length ? Math.min(area.height - headH - h - capH - fs * 2, (area.width - fs * 2 * n) / n, 210 * base) : 0;
+    plan = { fs, lh, indent, blocks, titleSize, titleLines, headH, gap, gridSize };
+    if (!exs.length || gridSize >= 90 * Math.min(base, 1.2)) break;
+  }
+  fs = plan.fs; const { lh, blocks, titleSize, titleLines, gap, gridSize } = plan;
+  let y = area.y + area.height;
+  for (const line of titleLines) { y -= titleSize * 1.15; page.drawText(line, { x: area.x, y: y + titleSize * 0.2, size: titleSize, font: boldFont, color: K }); }
+  y -= fs * 0.4;
+  if (opts.subtitle) { y -= fs * 1.2; page.drawText(opts.subtitle, { x: area.x, y, size: fs, font, color: K }); }
+  y -= fs * 0.4; page.drawLine({ start: { x: area.x, y }, end: { x: area.x + area.width, y }, thickness: 1, color: K }); y -= lh;
+  const drawBlock = (b) => { b.lines.forEach((line, i) => { y -= lh;
+      if (i === 0 && b.bullet) page.drawText(b.bullet, { x: area.x + (b.bullet === '-' ? fs * 0.5 : 0), y, size: fs, font: boldFont, color: K });
+      page.drawText(line, { x: area.x + b.ind, y, size: fs, font, color: K }); }); y -= lh * 0.45; };
+  let bi = 0;
+  if (opts.intro) drawBlock(blocks[bi++]);
+  y -= lh * 0.3; page.drawText('The rules', { x: area.x, y: y - lh * 0.6, size: fs * 1.2, font: boldFont, color: K }); y -= gap * 0.8;
+  opts.rules.forEach(() => drawBlock(blocks[bi++]));
+  if (opts.hints && opts.hints.length) {
+    y -= lh * 0.2; page.drawText('Hints', { x: area.x, y: y - lh * 0.6, size: fs * 1.2, font: boldFont, color: K }); y -= gap * 0.8;
+    opts.hints.forEach(() => drawBlock(blocks[bi++]));
+  }
+  if (exs.length) {
+    const n = exs.length, g = Math.max(fs * 2, (area.width - n * gridSize) / (n + 1));
+    const capY = y - lh * 0.8, gy = capY - fs * 0.8 - gridSize;
+    exs.forEach((e, i) => {
+      const gx = area.x + g + i * (gridSize + g);
+      const w = boldFont.widthOfTextAtSize(e.caption, fs);
+      page.drawText(e.caption, { x: gx + (gridSize - w) / 2, y: capY, size: fs, font: boldFont, color: K });
+      e.draw(page, gx, gy, gridSize);
+    });
+  }
+  return page;
+}
+/* ---- end cover page ---- */
+
+// Worked example for the cover page (generated by this app's own engine; unique solution).
+const COVER_NS = {"n":4,"grid":[[6,11,11,1],[16,14,19,18],[12,6,19,6],[9,6,8,9]],"rowTargets":[18,49,37,23],"colTargets":[34,31,46,16],"circled":[[false,false,false,false],[false,false,true,false],[true,false,false,true],[false,false,false,false]],"solutionMask":[[true,true,false,true],[true,true,true,false],[true,false,true,true],[false,true,true,true]],"difficulty":"easy","crossedOutCount":4};
+
+function addNumberSumCover(doc, font, boldFont, pageW, pageH) {
+  const grid = (mode) => (page, x, y, size) => {
+    const n = COVER_NS.n;
+    const cellSize = size / (n + 1.8);
+    const w = cellSize * (n + 1.6);
+    drawGrid(page, { puzzle: COVER_NS, x: x + (size - w) / 2, y: y + size, cellSize, font, boldFont, mode });
+  };
+  addHowToCover(doc, font, boldFont, rgb, {
+    pageW, pageH,
+    heading: 'How to Solve Number Sum Puzzles',
+    intro: 'Each grid is full of numbers. Your job is to cross out some of them so that what is left adds up to the totals shown beside each row and above each column.',
+    rules: [
+      'The total for each row is shown at the end of the row, and the total for each column is shown at the top.',
+      'In every row and every column, cross out at least one number. The numbers you do not cross out must add up to the total.',
+      'A number with a circle around it is certain: it can never be crossed out.',
+    ],
+    hints: [
+      'Add up a whole row. The numbers you cross out must add up to the difference between that sum and the total.',
+      'Circled numbers help. Count them as already kept, and work out what else the row or column needs.',
+      'A number that is too big to fit in the total must be crossed out. Use a pencil, and rub out if a row and column disagree.',
+    ],
+    examples: [
+      { caption: 'Example puzzle (4 x 4)', draw: grid('puzzle') },
+      { caption: 'Solution', draw: grid('solution') },
+    ],
+  });
+}
+
 async function buildPdf(puzzles, options = {}) {
-  const { title = 'Number Sum', pageSize = 'A4', nUp = 2 } = options;
+  const { title = 'Number Sum', pageSize = 'A4', nUp = 2, includeCover = true } = options;
 
   const [PAGE_W, PAGE_H] = PAGE_SIZES[pageSize] || PAGE_SIZES.A4;
   const { cols, rows } = options.layout || LAYOUTS[nUp] || LAYOUTS[2];
@@ -655,6 +774,10 @@ async function buildPdf(puzzles, options = {}) {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);
+
+  // Optional cover page: its own unnumbered section, so puzzle page numbers still start at 1.
+  let coverPages = 0;
+  if (includeCover) { addNumberSumCover(doc, font, boldFont, PAGE_W, PAGE_H); coverPages = 1; }
 
   const slotW = (PAGE_W - MARGIN * 2 - GUTTER * (cols - 1)) / cols;
   const slotH = (PAGE_H - MARGIN * 2 - GUTTER * (rows - 1)) / rows;
@@ -693,7 +816,7 @@ async function buildPdf(puzzles, options = {}) {
         }
       });
 
-      page.drawText(`${doc.getPageCount()}`, { x: PAGE_W / 2 - 4, y: MARGIN / 2, size: 9, font, color: MID_GREY });
+      page.drawText(`${doc.getPageCount() - coverPages}`, { x: PAGE_W / 2 - 4, y: MARGIN / 2, size: 9, font, color: MID_GREY });
       page.drawText(title, { x: MARGIN, y: PAGE_H - MARGIN + 6, size: 8, font, color: MID_GREY });
     }
   }
@@ -724,12 +847,16 @@ const KDP_TAG_GAP = 6; // gap between the "#N" tag and the grid below it
  * options: { title, startNumber, puzzlesPerPage, answersPerPage }
  */
 async function buildKdpPdf(levels, options = {}) {
-  const { title = 'Number Sum', startNumber = 1, puzzlesPerPage = 4, answersPerPage = 12 } = options;
+  const { title = 'Number Sum', startNumber = 1, puzzlesPerPage = 4, answersPerPage = 12, includeCover = true } = options;
   const [PAGE_W, PAGE_H] = KDP_PAGE_SIZE;
 
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);
+
+  // Optional cover page: its own unnumbered section; puzzles (and the running-header alternation) still start at page 1.
+  let coverPages = 0;
+  if (includeCover) { addNumberSumCover(doc, font, boldFont, PAGE_W, PAGE_H); coverPages = 1; }
 
   // Assign a global "#N" to every puzzle, in book order, across all levels.
   const flat = [];
@@ -747,7 +874,7 @@ async function buildKdpPdf(levels, options = {}) {
     const slotH = (PAGE_H - KDP_MARGIN.top - KDP_MARGIN.bottom - KDP_GUTTER * (rows - 1)) / rows;
     const tagH = 14;
 
-    const pageIndex1 = doc.getPageCount();
+    const pageIndex1 = doc.getPageCount() - coverPages;
     drawKdpHeader(page, {
       pageW: PAGE_W, pageIndex1, marginX: KDP_MARGIN.side, marginTop: PAGE_H - KDP_HEADER_Y_OFFSET,
       text: headerText, font, fontSize: 9,
@@ -953,6 +1080,7 @@ global.NumberSumPDF = { buildPdf, buildKdpPdf, drawGrid, PAGE_SIZES, KDP_PAGE_SI
       const bytes = await window.NumberSumPDF.buildPdf(puzzles, {
         title: el('pdfTitle').value || 'Number Sum Puzzles',
         pageSize, nUp,
+        includeCover: el('pdfIncludeCover').checked,
       });
 
       const blob = new Blob([bytes], { type: 'application/pdf' });
@@ -1019,6 +1147,7 @@ global.NumberSumPDF = { buildPdf, buildKdpPdf, drawGrid, PAGE_SIZES, KDP_PAGE_SI
         startNumber: parseInt(el('kdpStartNumber').value, 10) || 1,
         puzzlesPerPage: parseInt(el('kdpPuzzlesPerPage').value, 10),
         answersPerPage: parseInt(el('kdpAnswersPerPage').value, 10),
+        includeCover: el('kdpIncludeCover').checked,
       });
 
       const blob = new Blob([bytes], { type: 'application/pdf' });
