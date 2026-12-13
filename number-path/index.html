@@ -1471,9 +1471,10 @@ self.onmessage = function (ev) {
     'Never leave a square cut off. Every empty square must still be reachable by the path.',
     'Use a pencil, and rub out if you reach a dead end.',
   ];
-  // Worked example: 4x4 snake, clues 1, 8 and 16 (this puzzle has a single solution).
-  const COVER_EXAMPLE_SOLUTION = [1, 2, 3, 4, 8, 7, 6, 5, 9, 10, 11, 12, 16, 15, 14, 13];
-  const COVER_EXAMPLE_CLUES = [1, 8, 16];
+  // Worked example: 4x4 path with 12 turns, clues 1, 4, 9 and 16 (checked: a single solution).
+  // The 4 and 9 clues match the "count the gap between clues" hint above.
+  const COVER_EXAMPLE_SOLUTION = [1, 4, 5, 6, 2, 3, 8, 7, 15, 14, 9, 10, 16, 13, 12, 11];
+  const COVER_EXAMPLE_CLUES = [1, 4, 9, 16];
 
   function addCoverPage(doc, font, boldFont, { pageSize, margins, title, subtitle, instructionsText, includeInstructions }) {
     const { width, height } = pageDims(pageSize);
