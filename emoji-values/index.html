@@ -268,10 +268,15 @@
     <div class="control">
       <label for="paperSize">Paper size</label>
       <select id="paperSize">
+        <option>A3</option>
         <option selected>A4</option>
         <option>A5</option>
         <option value="KDP 6x9">KDP 6×9in</option>
       </select>
+    </div>
+    <div class="control checkbox-control">
+      <label><input type="checkbox" id="includeCover" checked> Include cover page ("How to Solve Emoji Values Puzzles")</label>
+      <div style="font-size:.75rem; opacity:.75;">A separate, unnumbered page at the front. Puzzles still start at page 1; switch it off and the first page is the first puzzle.</div>
     </div>
     <div class="control">
       <label for="colorMode">PDF colour</label>
@@ -1212,6 +1217,7 @@ function exportSvg() {
 // ---------- PDF export (n-up, greyscale, paper size, optional answer key) ----------
 
 const PAGE_SIZES = {
+  'A3': [841.89, 1190.55],
   'A4': [595.28, 841.89],
   'A5': [419.53, 595.28],
   'KDP 6x9': [432, 648],
@@ -1327,7 +1333,7 @@ function drawKdpPageHeader(pdfDoc, page, font, text, pageSize) {
   const [PAGE_W, PAGE_H] = pageSize;
   const fontSize = 13;
   const textWidth = font.widthOfTextAtSize(text, fontSize);
-  const pageIndex = pdfDoc.getPageCount() - 1; // this page's index, 0-based
+  const pageIndex = pdfDoc.getPageCount() - 1 - (pdfDoc.__coverPages || 0); // this page's index, 0-based (a cover page is its own unnumbered section)
   const outerLeft = pageIndex % 2 === 0;
   const sideMargin = 30; // 3pt above the 27pt (0.375in) KDP gutter minimum
   const x = outerLeft ? sideMargin : PAGE_W - sideMargin - textWidth;
@@ -1418,6 +1424,134 @@ async function layoutAnswerGridIntoPdf(pdfDoc, images, perPage, pageSize, header
   }
 }
 
+/* ---- How-to-solve cover page (shared pattern; self-contained copy) ---- */
+function coverWrap(text, font, size, maxW) {
+  const words = String(text).split(/\s+/); const lines = []; let cur = '';
+  for (const w of words) {
+    const trial = cur ? cur + ' ' + w : w;
+    if (font.widthOfTextAtSize(trial, size) <= maxW || !cur) cur = trial; else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur); return lines;
+}
+// Generic text grid for worked examples. cell(r,c) -> {t, bold, fill(0-1 grey)} or null.
+function coverDrawGrid(page, font, boldFont, rgb, o) {
+  const cs = o.size / Math.max(o.rows, o.cols), gw = cs * o.cols, gh = cs * o.rows;
+  const ox = o.x + (o.size - gw) / 2, oy = o.y + (o.size - gh) / 2, K = rgb(0, 0, 0);
+  for (let r = 0; r < o.rows; r++) for (let c = 0; c < o.cols; c++) {
+    const d = o.cell(r, c) || {}; const cx = ox + c * cs, cy = oy + gh - (r + 1) * cs;
+    if (d.fill !== undefined) page.drawRectangle({ x: cx, y: cy, width: cs, height: cs, color: rgb(d.fill, d.fill, d.fill) });
+    if (d.t !== undefined && d.t !== '') {
+      const f = d.bold ? boldFont : font, fs = Math.min(cs * (d.small ? 0.3 : 0.5), 18 * (o.size / 150 > 1 ? o.size / 150 : 1));
+      const w = f.widthOfTextAtSize(String(d.t), fs);
+      page.drawText(String(d.t), { x: cx + (cs - w) / 2, y: cy + (cs - fs) / 2 + fs * 0.15, size: fs, font: f, color: K });
+    }
+  }
+  const bc = o.boxCols || o.cols, br = o.boxRows || o.rows;
+  for (let i = 1; i < o.cols; i++) page.drawLine({ start: { x: ox + i * cs, y: oy }, end: { x: ox + i * cs, y: oy + gh }, thickness: i % bc === 0 ? 1.8 : 0.7, color: K });
+  for (let i = 1; i < o.rows; i++) page.drawLine({ start: { x: ox, y: oy + gh - i * cs }, end: { x: ox + gw, y: oy + gh - i * cs }, thickness: i % br === 0 ? 1.8 : 0.7, color: K });
+  page.drawRectangle({ x: ox, y: oy, width: gw, height: gh, borderColor: K, borderWidth: 2.4 });
+  return { ox, oy, cs, gw, gh };
+}
+// opts: {pageW,pageH,heading,subtitle,intro,rules[],hints[],examples:[{caption,draw(page,x,y,size)}]}
+function addHowToCover(doc, font, boldFont, rgb, opts) {
+  const { pageW, pageH } = opts, K = rgb(0, 0, 0);
+  const page = doc.addPage([pageW, pageH]);
+  const mx = Math.max(40, pageW * 0.09), my = Math.max(40, pageH * 0.06);
+  const area = { x: mx, y: my, width: pageW - 2 * mx, height: pageH - 2 * my };
+  const base = Math.max(0.8, Math.min(1.8, area.width / 480));
+  const exs = opts.examples || [];
+  let plan, fs;
+  for (fs = 11 * base; fs >= 7; fs -= 0.5) {
+    const lh = fs * 1.35, indent = fs * 1.6, blocks = []; let h = 0;
+    const add = (t, ind, bullet) => { const lines = coverWrap(t, font, fs, area.width - ind); blocks.push({ lines, ind, bullet }); h += lines.length * lh + lh * 0.45; };
+    const titleSize = Math.min(26 * base, fs * 2.4);
+    const titleLines = coverWrap(opts.heading, boldFont, titleSize, area.width);
+    const headH = titleLines.length * titleSize * 1.15 + (opts.subtitle ? fs * 1.6 : 0) + fs * 0.8;
+    if (opts.intro) add(opts.intro, 0, null);
+    const gap = lh * 1.5; h += gap;
+    opts.rules.forEach((t, i) => add(t, indent, (i + 1) + '.'));
+    if (opts.hints && opts.hints.length) { h += gap; opts.hints.forEach((t) => add(t, indent, '-')); }
+    const capH = exs.length ? lh * 1.6 : 0;
+    const n = Math.max(1, exs.length);
+    const gridSize = exs.length ? Math.min(area.height - headH - h - capH - fs * 2, (area.width - fs * 2 * n) / n, 210 * base) : 0;
+    plan = { fs, lh, indent, blocks, titleSize, titleLines, headH, gap, gridSize };
+    if (!exs.length || gridSize >= 90 * Math.min(base, 1.2)) break;
+  }
+  fs = plan.fs; const { lh, blocks, titleSize, titleLines, gap, gridSize } = plan;
+  let y = area.y + area.height;
+  for (const line of titleLines) { y -= titleSize * 1.15; page.drawText(line, { x: area.x, y: y + titleSize * 0.2, size: titleSize, font: boldFont, color: K }); }
+  y -= fs * 0.4;
+  if (opts.subtitle) { y -= fs * 1.2; page.drawText(opts.subtitle, { x: area.x, y, size: fs, font, color: K }); }
+  y -= fs * 0.4; page.drawLine({ start: { x: area.x, y }, end: { x: area.x + area.width, y }, thickness: 1, color: K }); y -= lh;
+  const drawBlock = (b) => { b.lines.forEach((line, i) => { y -= lh;
+      if (i === 0 && b.bullet) page.drawText(b.bullet, { x: area.x + (b.bullet === '-' ? fs * 0.5 : 0), y, size: fs, font: boldFont, color: K });
+      page.drawText(line, { x: area.x + b.ind, y, size: fs, font, color: K }); }); y -= lh * 0.45; };
+  let bi = 0;
+  if (opts.intro) drawBlock(blocks[bi++]);
+  y -= lh * 0.3; page.drawText('The rules', { x: area.x, y: y - lh * 0.6, size: fs * 1.2, font: boldFont, color: K }); y -= gap * 0.8;
+  opts.rules.forEach(() => drawBlock(blocks[bi++]));
+  if (opts.hints && opts.hints.length) {
+    y -= lh * 0.2; page.drawText('Hints', { x: area.x, y: y - lh * 0.6, size: fs * 1.2, font: boldFont, color: K }); y -= gap * 0.8;
+    opts.hints.forEach(() => drawBlock(blocks[bi++]));
+  }
+  if (exs.length) {
+    const n = exs.length, g = Math.max(fs * 2, (area.width - n * gridSize) / (n + 1));
+    const capY = y - lh * 0.8, gy = capY - fs * 0.8 - gridSize;
+    exs.forEach((e, i) => {
+      const gx = area.x + g + i * (gridSize + g);
+      const w = boldFont.widthOfTextAtSize(e.caption, fs);
+      page.drawText(e.caption, { x: gx + (gridSize - w) / 2, y: capY, size: fs, font: boldFont, color: K });
+      e.draw(page, gx, gy, gridSize);
+    });
+  }
+  return page;
+}
+/* ---- end cover page ---- */
+
+// ---------- Cover page: "How to Solve Emoji Values Puzzles" ----------
+async function addEmojiCover(pdfDoc, pageSize, colorMode) {
+  const [W, H] = pageSize;
+  const font = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+  const fontBold = await pdfDoc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+  // Worked example: a real, uniquely solvable Easy puzzle (3 pictures on a 3 x 3 grid) from the app's own generator.
+  const theme = realThemeNames()[0];
+  const data = await generateFreshPuzzleData(theme, 3, 3, 'easy', null);
+  if (!data) throw new Error('Could not generate the cover example puzzle.');
+  const puzzleImg = await embedImageAny(pdfDoc, await puzzleImageFromData(data, null, colorMode));
+  const puzzleDims = buildPuzzleCanvas(data.chosen, data.res, data.imgMap, { grayscale: false, cellSize: 130 });
+  const ansCanvas = buildAnswerCanvasWithIcons(data.chosen, data.res, data.imgMap, 'Values');
+  const ansImg = await embedImageAny(pdfDoc, colorMode === 'color'
+    ? { mode: 'color', pngBytes: await canvasToPngBytes(ansCanvas), width: ansCanvas.width, height: ansCanvas.height }
+    : { mode: 'gray', grayBytes: canvasToGrayscaleBytes(ansCanvas), width: ansCanvas.width, height: ansCanvas.height });
+  const place = (img, dims) => (page, x, y, size) => {
+    const sc = Math.min(size / dims.width, size / dims.height);
+    const w = dims.width * sc, h = dims.height * sc;
+    drawEmbeddedImage(page, img, { x: x + (size - w) / 2, y: y + size - h, width: w, height: h });
+  };
+  addHowToCover(pdfDoc, font, fontBold, PDFLib.rgb, {
+    pageW: W, pageH: H,
+    heading: 'How to Solve Emoji Values Puzzles',
+    intro: 'Each picture in the grid is a secret number. Your job is to work out what number each picture stands for.',
+    rules: [
+      'The same picture always stands for the same number, and different pictures stand for different numbers.',
+      'The total at the end of each row is what you get when you add up the numbers for the pictures in that row.',
+      'In Easy puzzles there are totals under each column as well. They work in the same way.',
+      'Some puzzles use fractions, such as 1/2 or 2 1/4, instead of whole numbers.',
+      'Write the value of each picture in its box under the grid.',
+    ],
+    hints: [
+      'Look for a row or column that is made of just one picture. Divide its total by the number of pictures.',
+      'Compare two rows that are nearly the same. The difference in their totals is the value of the pictures that differ.',
+      'Once you know one picture, put its number in everywhere it appears, and look for the next easy row.',
+    ],
+    examples: [
+      { caption: 'Example puzzle', draw: place(puzzleImg, puzzleDims) },
+      { caption: 'Solution', draw: place(ansImg, ansCanvas) },
+    ],
+  });
+  pdfDoc.__coverPages = (pdfDoc.__coverPages || 0) + 1;
+}
+
 async function exportPdf() {
   const statusEl = document.getElementById('exportStatus');
   const theme = document.getElementById('theme').value;
@@ -1449,6 +1583,7 @@ async function exportPdf() {
   const { PDFDocument } = PDFLib;
   const pdfDoc = await PDFDocument.create();
   const font = await embedHeaderFont(pdfDoc);
+  if (document.getElementById('includeCover').checked) { statusEl.textContent = 'Building cover page...'; await addEmojiCover(pdfDoc, pageSize, colorMode); }
   const headerText = 'Emoji Values \u2014 ' + n + ' \u00d7 ' + n + ' \u2014 ' + TIER_LABELS[tier];
   await layoutImagesIntoPdf(pdfDoc, images, perPage, pageSize, headerText, font);
   if (includeAnswers && answerImages.length) {
@@ -1506,6 +1641,7 @@ async function exportBooklet() {
   const { PDFDocument } = PDFLib;
   const pdfDoc = await PDFDocument.create();
   const font = await embedHeaderFont(pdfDoc);
+  if (document.getElementById('includeCover').checked) { statusEl.textContent = 'Building cover page...'; await addEmojiCover(pdfDoc, pageSize, colorMode); }
   let totalPages = 0;
   for (const tier of tiers) {
     const tierImages = imagesByTier[tier];
