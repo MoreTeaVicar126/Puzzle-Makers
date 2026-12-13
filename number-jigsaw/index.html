@@ -302,6 +302,15 @@
 
   <div class="kdp-row-actions">
     <div class="kdp-start-num">
+      <label for="kdpPaper">Paper size</label>
+      <select id="kdpPaper"><option value="kdp" selected>KDP 6&times;9</option><option value="a3">A3</option><option value="a4">A4</option><option value="a5">A5</option></select>
+    </div>
+    <label class="a4-mode-option"><input type="checkbox" id="kdpIncludeCover" checked> Include cover page ("How to Solve Number Jigsaw Puzzles")</label>
+  </div>
+  <div class="kdp-info">The cover is a separate, unnumbered page at the front. Puzzles still start at page 1; switch it off and the first page is the first puzzle.</div>
+
+  <div class="kdp-row-actions">
+    <div class="kdp-start-num">
       <label for="kdpStartNum">Start numbering at</label>
       <input type="number" id="kdpStartNum" value="1" min="1">
     </div>
@@ -343,6 +352,15 @@
     <div class="kdp-levels" id="a4Levels"></div>
     <button id="a4AddLevel">+ Add level</button>
   </div>
+
+  <div class="kdp-row-actions">
+    <div class="kdp-start-num">
+      <label for="a4Paper">Paper size</label>
+      <select id="a4Paper"><option value="kdp">KDP 6&times;9</option><option value="a3">A3</option><option value="a4" selected>A4</option><option value="a5">A5</option></select>
+    </div>
+    <label class="a4-mode-option"><input type="checkbox" id="a4IncludeCover" checked> Include cover page ("How to Solve Number Jigsaw Puzzles")</label>
+  </div>
+  <div class="kdp-info">The cover is a separate, unnumbered page at the front. Puzzles still start at page 1; switch it off and the first page is the first puzzle.</div>
 
   <div class="kdp-row-actions">
     <div class="kdp-start-num">
@@ -985,10 +1003,13 @@ function pdfComputeAnswerLayout(spec, n) {
  * levels: array of { n, difficultyName, min, max, count, layoutMode: '1up'|'2up' }
  * spec: KDP_SPEC or A4_SPEC.
  */
-async function generateNumberJigsawPDF(spec, levels, startNumber) {
+async function generateNumberJigsawPDF(spec, levels, startNumber, includeCover) {
   const doc = await PDFLib.PDFDocument.create();
   const font = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
   const fontBold = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+
+  // Optional cover: its own unnumbered section. pageCounter (header side alternation) does not count it.
+  if (includeCover) addJigsawCover(doc, font, fontBold, spec);
 
   let puzzleNumber = startNumber;
   const allPuzzles = [];
@@ -1063,6 +1084,149 @@ function pdfPuzzlesPerPage(mode) {
   return mode === '2up' ? 2 : 1;
 }
 
+/* ---- How-to-solve cover page (shared pattern; self-contained copy) ---- */
+function coverWrap(text, font, size, maxW) {
+  const words = String(text).split(/\s+/); const lines = []; let cur = '';
+  for (const w of words) {
+    const trial = cur ? cur + ' ' + w : w;
+    if (font.widthOfTextAtSize(trial, size) <= maxW || !cur) cur = trial; else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur); return lines;
+}
+// Generic text grid for worked examples. cell(r,c) -> {t, bold, fill(0-1 grey)} or null.
+function coverDrawGrid(page, font, boldFont, rgb, o) {
+  const cs = o.size / Math.max(o.rows, o.cols), gw = cs * o.cols, gh = cs * o.rows;
+  const ox = o.x + (o.size - gw) / 2, oy = o.y + (o.size - gh) / 2, K = rgb(0, 0, 0);
+  for (let r = 0; r < o.rows; r++) for (let c = 0; c < o.cols; c++) {
+    const d = o.cell(r, c) || {}; const cx = ox + c * cs, cy = oy + gh - (r + 1) * cs;
+    if (d.fill !== undefined) page.drawRectangle({ x: cx, y: cy, width: cs, height: cs, color: rgb(d.fill, d.fill, d.fill) });
+    if (d.t !== undefined && d.t !== '') {
+      const f = d.bold ? boldFont : font, fs = Math.min(cs * (d.small ? 0.3 : 0.5), 18 * (o.size / 150 > 1 ? o.size / 150 : 1));
+      const w = f.widthOfTextAtSize(String(d.t), fs);
+      page.drawText(String(d.t), { x: cx + (cs - w) / 2, y: cy + (cs - fs) / 2 + fs * 0.15, size: fs, font: f, color: K });
+    }
+  }
+  const bc = o.boxCols || o.cols, br = o.boxRows || o.rows;
+  for (let i = 1; i < o.cols; i++) page.drawLine({ start: { x: ox + i * cs, y: oy }, end: { x: ox + i * cs, y: oy + gh }, thickness: i % bc === 0 ? 1.8 : 0.7, color: K });
+  for (let i = 1; i < o.rows; i++) page.drawLine({ start: { x: ox, y: oy + gh - i * cs }, end: { x: ox + gw, y: oy + gh - i * cs }, thickness: i % br === 0 ? 1.8 : 0.7, color: K });
+  page.drawRectangle({ x: ox, y: oy, width: gw, height: gh, borderColor: K, borderWidth: 2.4 });
+  return { ox, oy, cs, gw, gh };
+}
+// opts: {pageW,pageH,heading,subtitle,intro,rules[],hints[],examples:[{caption,draw(page,x,y,size)}]}
+function addHowToCover(doc, font, boldFont, rgb, opts) {
+  const { pageW, pageH } = opts, K = rgb(0, 0, 0);
+  const page = doc.addPage([pageW, pageH]);
+  const mx = Math.max(40, pageW * 0.09), my = Math.max(40, pageH * 0.06);
+  const area = { x: mx, y: my, width: pageW - 2 * mx, height: pageH - 2 * my };
+  const base = Math.max(0.8, Math.min(1.8, area.width / 480));
+  const exs = opts.examples || [];
+  let plan, fs;
+  for (fs = 11 * base; fs >= 7; fs -= 0.5) {
+    const lh = fs * 1.35, indent = fs * 1.6, blocks = []; let h = 0;
+    const add = (t, ind, bullet) => { const lines = coverWrap(t, font, fs, area.width - ind); blocks.push({ lines, ind, bullet }); h += lines.length * lh + lh * 0.45; };
+    const titleSize = Math.min(26 * base, fs * 2.4);
+    const titleLines = coverWrap(opts.heading, boldFont, titleSize, area.width);
+    const headH = titleLines.length * titleSize * 1.15 + (opts.subtitle ? fs * 1.6 : 0) + fs * 0.8;
+    if (opts.intro) add(opts.intro, 0, null);
+    const gap = lh * 1.5; h += gap;
+    opts.rules.forEach((t, i) => add(t, indent, (i + 1) + '.'));
+    if (opts.hints && opts.hints.length) { h += gap; opts.hints.forEach((t) => add(t, indent, '-')); }
+    const capH = exs.length ? lh * 1.6 : 0;
+    const n = Math.max(1, exs.length);
+    const gridSize = exs.length ? Math.min(area.height - headH - h - capH - fs * 2, (area.width - fs * 2 * n) / n, 210 * base) : 0;
+    plan = { fs, lh, indent, blocks, titleSize, titleLines, headH, gap, gridSize };
+    if (!exs.length || gridSize >= 90 * Math.min(base, 1.2)) break;
+  }
+  fs = plan.fs; const { lh, blocks, titleSize, titleLines, gap, gridSize } = plan;
+  let y = area.y + area.height;
+  for (const line of titleLines) { y -= titleSize * 1.15; page.drawText(line, { x: area.x, y: y + titleSize * 0.2, size: titleSize, font: boldFont, color: K }); }
+  y -= fs * 0.4;
+  if (opts.subtitle) { y -= fs * 1.2; page.drawText(opts.subtitle, { x: area.x, y, size: fs, font, color: K }); }
+  y -= fs * 0.4; page.drawLine({ start: { x: area.x, y }, end: { x: area.x + area.width, y }, thickness: 1, color: K }); y -= lh;
+  const drawBlock = (b) => { b.lines.forEach((line, i) => { y -= lh;
+      if (i === 0 && b.bullet) page.drawText(b.bullet, { x: area.x + (b.bullet === '-' ? fs * 0.5 : 0), y, size: fs, font: boldFont, color: K });
+      page.drawText(line, { x: area.x + b.ind, y, size: fs, font, color: K }); }); y -= lh * 0.45; };
+  let bi = 0;
+  if (opts.intro) drawBlock(blocks[bi++]);
+  y -= lh * 0.3; page.drawText('The rules', { x: area.x, y: y - lh * 0.6, size: fs * 1.2, font: boldFont, color: K }); y -= gap * 0.8;
+  opts.rules.forEach(() => drawBlock(blocks[bi++]));
+  if (opts.hints && opts.hints.length) {
+    y -= lh * 0.2; page.drawText('Hints', { x: area.x, y: y - lh * 0.6, size: fs * 1.2, font: boldFont, color: K }); y -= gap * 0.8;
+    opts.hints.forEach(() => drawBlock(blocks[bi++]));
+  }
+  if (exs.length) {
+    const n = exs.length, g = Math.max(fs * 2, (area.width - n * gridSize) / (n + 1));
+    const capY = y - lh * 0.8, gy = capY - fs * 0.8 - gridSize;
+    exs.forEach((e, i) => {
+      const gx = area.x + g + i * (gridSize + g);
+      const w = boldFont.widthOfTextAtSize(e.caption, fs);
+      page.drawText(e.caption, { x: gx + (gridSize - w) / 2, y: capY, size: fs, font: boldFont, color: K });
+      e.draw(page, gx, gy, gridSize);
+    });
+  }
+  return page;
+}
+/* ---- end cover page ---- */
+
+/* ===================== COVER PAGE: "How to Solve Number Jigsaw Puzzles" ===================== */
+function jigsawSpecFor(key) {
+  if (key === 'kdp') return KDP_SPEC;
+  const dims = { a3: [841.89, 1190.55], a4: [595.28, 841.89], a5: [419.53, 595.28] }[key] || [595.28, 841.89];
+  const sc = dims[0] / 595.28;
+  return makePageSpec({ pageW: dims[0], pageH: dims[1], marginX: 36*sc, marginTop: 46*sc, marginBottomReserved: 40*sc });
+}
+
+function addJigsawCover(doc, font, fontBold, spec) {
+  // Worked example: a real 4x4 puzzle with exactly one solution, built by this app's own engine.
+  const ex = generatePuzzleSafe(2, 1, 9);
+  const puzzle = { n: 2, number: 0, rowSums: ex.rowSums, colSums: ex.colSums, grid: ex.grid,
+    pieces: pdfShuffleArray(ex.pieces.map((p, idx) => ({ id: idx, ...p }))) };
+  const drawPuzzle = (page, x, y, size) => {
+    // y is the bottom of the example box; the box is `size` tall.
+    const c = Math.max(10, (size - 46) / 8.2);
+    const top = y + size - 2;
+    const g = pdfDrawGrid(page, font, puzzle, 2, c, c, x + Math.max(0, (size - (4*c + 36)) / 2), top);
+    const ps = Math.min(c * 1.6, 60);
+    const trayW = 2*ps + PDF_TRAY_GAP;
+    pdfDrawTray(page, font, fontBold, puzzle.pieces, 2, ps, ps, x + (size - trayW) / 2, g.bottomOfBlock - 22);
+  };
+  const drawSolution = (page, x, y, size) => {
+    // Same cell size as the puzzle grid, so the two examples match. Thick lines mark the 2 by 2 pieces.
+    const c = Math.max(10, (size - 46) / 8.2);
+    const ox = x + (size - 4*c) / 2, top = y + size - 2;
+    const black = PDFLib.rgb(0,0,0), fs = Math.min(11, c * 0.55);
+    for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) {
+      const v = String(puzzle.grid[r][k]), vw = font.widthOfTextAtSize(v, fs);
+      page.drawText(v, { x: ox + k*c + c/2 - vw/2, y: top - (r+1)*c + c/2 - fs*0.35, size: fs, font, color: black });
+    }
+    for (let i = 0; i <= 4; i++) {
+      const lw = (i % 2 === 0) ? 1.3 : 0.5;
+      page.drawLine({ start: { x: ox, y: top - i*c }, end: { x: ox + 4*c, y: top - i*c }, thickness: lw, color: black });
+      page.drawLine({ start: { x: ox + i*c, y: top }, end: { x: ox + i*c, y: top - 4*c }, thickness: lw, color: black });
+    }
+  };
+  addHowToCover(doc, font, fontBold, PDFLib.rgb, {
+    pageW: spec.pageW, pageH: spec.pageH,
+    heading: 'How to Solve Number Jigsaw Puzzles',
+    intro: 'The big grid has been cut up into square pieces, each made of four numbers. Your job is to work out where every piece goes.',
+    rules: [
+      'Every piece fits into one of the 2 by 2 blocks of the grid. Each piece is used exactly once.',
+      'Pieces are never turned round or flipped. The numbers must stay the way up they are printed.',
+      'The grey boxes down the right and along the bottom give the total of each row and each column. Your numbers must add up to them.',
+      'Each puzzle has exactly one correct answer.',
+    ],
+    hints: [
+      'Look at a row total. Which pieces could have a top (or bottom) pair that adds to a sensible part of it?',
+      'Large totals need large numbers. Find the piece with the biggest numbers and see where it could go.',
+      'Try a piece in one block, then check the row and column totals. If one is already too big, that piece cannot go there.',
+    ],
+    examples: [
+      { caption: 'Example puzzle', draw: drawPuzzle },
+      { caption: 'Solution', draw: drawSolution },
+    ],
+  });
+}
+
 /* ===================== LEVEL-ROW BUILDER (shared by KDP and A4 class-set panels) ===================== */
 let levelIdCounter = 0;
 function addLevelRow(containerId, onChange, defaults) {
@@ -1121,7 +1285,7 @@ function kdpUpdateInfo() {
   const byN = {};
   levels.forEach(l => { byN[l.n] = (byN[l.n]||0) + l.count; });
   const answerLines = Object.keys(byN).map(n => {
-    const perPage = pdfAnswersPerPage(KDP_SPEC, parseInt(n,10));
+    const perPage = pdfAnswersPerPage(jigsawSpecFor(document.getElementById('kdpPaper').value), parseInt(n,10));
     const pages = Math.ceil(byN[n] / perPage);
     return `${2*n}\u00d7${2*n} answers: ${byN[n]} puzzles, ${perPage}/page \u2192 ${pages} page${pages===1?'':'s'}`;
   });
@@ -1137,7 +1301,7 @@ document.getElementById('kdpGenerateBtn').addEventListener('click', async () => 
   document.getElementById('kdpStatus').textContent = 'Generating puzzles and building PDF\u2026 this can take a few seconds for larger grids.';
   await new Promise(r => setTimeout(r, 30));
   try {
-    const { doc, allPuzzles } = await generateNumberJigsawPDF(KDP_SPEC, levels, startNumber);
+    const { doc, allPuzzles } = await generateNumberJigsawPDF(jigsawSpecFor(document.getElementById('kdpPaper').value), levels, startNumber, document.getElementById('kdpIncludeCover').checked);
     const bytes = await doc.save();
     const blob = new Blob([bytes], { type: 'application/pdf' });
     const url = URL.createObjectURL(blob);
@@ -1151,6 +1315,7 @@ document.getElementById('kdpGenerateBtn').addEventListener('click', async () => 
   }
   btn.disabled = false;
 });
+document.getElementById('kdpPaper').addEventListener('change', kdpUpdateInfo);
 addLevelRow('kdpLevels', kdpUpdateInfo, { n: 2, mode: '2up', diffname: 'Easy', min: 1, max: 9, count: 12 });
 addLevelRow('kdpLevels', kdpUpdateInfo, { n: 3, mode: '2up', diffname: 'Medium', min: 10, max: 30, count: 12 });
 addLevelRow('kdpLevels', kdpUpdateInfo, { n: 4, mode: '1up', diffname: 'Hard', min: 10, max: 99, count: 12 });
@@ -1175,7 +1340,7 @@ function a4UpdateInfo() {
   const byN = {};
   levels.forEach(l => { byN[l.n] = (byN[l.n]||0) + l.count; });
   const answerLines = Object.keys(byN).map(n => {
-    const perPage = pdfAnswersPerPage(A4_SPEC, parseInt(n,10));
+    const perPage = pdfAnswersPerPage(jigsawSpecFor(document.getElementById('a4Paper').value), parseInt(n,10));
     const pages = Math.ceil(byN[n] / perPage);
     return `${2*n}\u00d7${2*n} answers: ${byN[n]} puzzles, ${perPage}/page \u2192 ${pages} page${pages===1?'':'s'}`;
   });
@@ -1195,6 +1360,7 @@ document.querySelectorAll('input[name="a4Mode"]').forEach(radio => {
 document.getElementById('a4AddLevel').addEventListener('click', () => addLevelRow('a4Levels', a4UpdateInfo));
 addLevelRow('a4Levels', a4UpdateInfo, { n: 2, mode: '2up', diffname: 'Easy', min: 1, max: 9, count: 8 });
 addLevelRow('a4Levels', a4UpdateInfo, { n: 3, mode: '1up', diffname: 'Medium', min: 10, max: 30, count: 8 });
+document.getElementById('a4Paper').addEventListener('change', a4UpdateInfo);
 a4UpdateInfo();
 
 document.getElementById('a4GenerateBtn').addEventListener('click', async () => {
@@ -1216,7 +1382,7 @@ document.getElementById('a4GenerateBtn').addEventListener('click', async () => {
   document.getElementById('a4Status').textContent = 'Generating puzzles and building PDF\u2026';
   await new Promise(r => setTimeout(r, 30));
   try {
-    const { doc, allPuzzles } = await generateNumberJigsawPDF(A4_SPEC, levels, startNumber);
+    const { doc, allPuzzles } = await generateNumberJigsawPDF(jigsawSpecFor(document.getElementById('a4Paper').value), levels, startNumber, document.getElementById('a4IncludeCover').checked);
     const bytes = await doc.save();
     const blob = new Blob([bytes], { type: 'application/pdf' });
     const url = URL.createObjectURL(blob);
