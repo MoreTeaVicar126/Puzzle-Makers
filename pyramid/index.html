@@ -1,0 +1,1587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Pyramid Puzzle Generator</title>
+<style>
+  :root{
+    --ink:#1c2530;
+    --paper:#ffffff;
+    --panel:#f4f6f8;
+    --border:#d7dde3;
+    --accent:#2a6f6f;
+    --accent-dark:#1d5757;
+    --muted:#6b7684;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    background:var(--panel);
+    color:var(--ink);
+  }
+  header{
+    background:var(--accent);
+    color:#fff;
+    padding:18px 28px;
+  }
+  header h1{margin:0;font-size:22px;font-weight:600;}
+  header p{margin:4px 0 0;font-size:13px;opacity:.9;}
+  .layout{
+    display:grid;
+    grid-template-columns:360px 1fr;
+    gap:20px;
+    padding:20px;
+    align-items:start;
+  }
+  @media (max-width:920px){
+    .layout{grid-template-columns:1fr;}
+  }
+  .card{
+    background:var(--paper);
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:18px;
+  }
+  .card + .card{margin-top:16px;}
+  .card h2{
+    font-size:15px;
+    margin:0 0 14px;
+    color:var(--accent-dark);
+    text-transform:uppercase;
+    letter-spacing:.04em;
+  }
+  .field{margin-bottom:14px;}
+  .field label{
+    display:block;
+    font-size:12px;
+    font-weight:600;
+    color:var(--muted);
+    margin-bottom:4px;
+  }
+  .field select, .field input[type=number], .field input[type=text], .field textarea{
+    width:100%;
+    padding:8px 10px;
+    border:1px solid var(--border);
+    border-radius:6px;
+    font-size:14px;
+    background:#fff;
+    font-family:inherit;
+  }
+  .field textarea{resize:vertical;min-height:44px;}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .checkline{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-size:13px;
+    margin-bottom:12px;
+    color:var(--ink);
+  }
+  .checkline input{width:auto;}
+  .diff-desc{
+    font-size:12px;
+    color:var(--muted);
+    background:#eef4f4;
+    border-radius:6px;
+    padding:8px 10px;
+    margin-top:-4px;
+    margin-bottom:14px;
+  }
+  button{
+    width:100%;
+    padding:11px;
+    border:none;
+    border-radius:6px;
+    font-size:14px;
+    font-weight:600;
+    cursor:pointer;
+    margin-top:6px;
+  }
+  .btn-primary{background:var(--accent);color:#fff;}
+  .btn-primary:hover{background:var(--accent-dark);}
+  .btn-secondary{background:#fff;color:var(--accent-dark);border:1px solid var(--accent);}
+  .btn-secondary:hover{background:#eef4f4;}
+  .btn-secondary:disabled, .btn-primary:disabled{opacity:.5;cursor:not-allowed;}
+  .btn-row{display:flex;gap:8px;}
+  .btn-row button{margin-top:0;}
+  #status{
+    font-size:13px;
+    color:var(--muted);
+    margin-top:10px;
+    min-height:16px;
+  }
+  #status.error{color:#a33;}
+  .advanced-toggle{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    cursor:pointer;
+    user-select:none;
+    padding:2px 0;
+  }
+  .advanced-toggle h2{margin:0;}
+  .advanced-toggle .chev{font-size:12px;color:var(--muted);transition:transform .15s;}
+  .advanced-toggle.open .chev{transform:rotate(90deg);}
+  #advancedPanel{display:none;margin-top:14px;}
+  #advancedPanel.open{display:block;}
+  .sub-note{font-size:11px;color:var(--muted);margin:-8px 0 12px;}
+  hr.sep{border:none;border-top:1px solid var(--border);margin:16px 0;}
+  .preview-header{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    margin-bottom:10px;
+  }
+  .preview-header h2{margin:0;font-size:16px;color:var(--accent-dark);}
+  .preview-header span{font-size:12px;color:var(--muted);}
+  .worksheet-block{
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:14px;
+    margin-bottom:16px;
+    background:#fff;
+  }
+  .worksheet-block h3{
+    margin:0 0 10px;
+    font-size:14px;
+    color:var(--accent-dark);
+    border-bottom:1px solid var(--border);
+    padding-bottom:6px;
+  }
+  .puzzle-grid{
+    display:flex;
+    flex-wrap:wrap;
+    gap:14px;
+  }
+  .puzzle-card{
+    border:1px solid var(--border);
+    border-radius:6px;
+    padding:8px;
+    background:#fafbfc;
+  }
+  .puzzle-card .p-label{
+    font-size:11px;
+    font-weight:700;
+    color:var(--muted);
+    margin-bottom:2px;
+    text-align:center;
+  }
+  .puzzle-card .p-tag{
+    font-size:10px;
+    color:var(--accent-dark);
+    text-align:center;
+    margin-bottom:6px;
+  }
+  .pyramid{display:flex;flex-direction:column;align-items:center;}
+  .pyr-row{display:flex;}
+  .pyr-cell{
+    width:30px;height:30px;
+    border:1px solid #333;
+    display:flex;align-items:center;justify-content:center;
+    margin:1px;
+    font-size:12px;font-weight:600;
+    background:#fff;
+  }
+  .pyr-cell.blank{background:#f0f0f0;color:#bbb;}
+  .pyr-cell.variable{background:#fff3d6;color:#8a5a00;}
+  .pyr-cell.algebra2{width:52px;font-size:10px;background:#eef4fb;flex-direction:column;line-height:1.15;}
+  .pyr-cell.algebra2.two-line{height:34px;font-size:9px;}
+  .pyr-cell.algebra2.blank{background:#f0f0f0;}
+  .pyramid-caption{font-size:11px;color:var(--accent-dark);margin-top:6px;text-align:center;font-weight:600;}
+  .kdp-row{
+    display:grid;
+    grid-template-columns:1fr 54px 84px 50px 22px;
+    gap:6px;
+    align-items:center;
+    margin-bottom:8px;
+  }
+  .kdp-row select, .kdp-row input{
+    width:100%;
+    padding:6px 5px;
+    border:1px solid var(--border);
+    border-radius:5px;
+    font-size:11px;
+    font-family:inherit;
+  }
+  .kdp-row button.kdp-remove{
+    background:none;border:none;color:#a33;font-size:15px;line-height:1;
+    cursor:pointer;padding:0;margin:0;width:auto;
+  }
+  .kdp-row-header{
+    display:grid;
+    grid-template-columns:1fr 54px 84px 50px 22px;
+    gap:6px;
+    font-size:10px;
+    color:var(--muted);
+    font-weight:700;
+    margin-bottom:6px;
+    text-transform:uppercase;
+    letter-spacing:.02em;
+  }
+  .placeholder{
+    color:var(--muted);
+    font-size:13px;
+    padding:30px;
+    text-align:center;
+    border:1px dashed var(--border);
+    border-radius:8px;
+    background:#fff;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Pyramid Puzzle Generator</h1>
+  <p>Arithmetic pyramid worksheets — each brick equals the sum of the two below it.</p>
+</header>
+
+<div class="layout">
+
+  <div>
+    <div class="card">
+      <h2>Puzzle Settings</h2>
+
+      <div class="field">
+        <label for="size">Puzzle Size (layers)</label>
+        <select id="size">
+          <option value="3">3-layer</option>
+          <option value="4">4-layer</option>
+          <option value="5" selected>5-layer</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="difficulty">Difficulty</label>
+        <select id="difficulty">
+          <option value="easy">Easy</option>
+          <option value="medium">Medium</option>
+          <option value="hard" selected>Hard</option>
+          <option value="veryhard">Very Hard</option>
+        </select>
+      </div>
+      <div class="diff-desc" id="diffDesc"></div>
+
+      <div class="row2">
+        <div class="field">
+          <label for="minVal">Minimum Value</label>
+          <input type="number" id="minVal" value="1" step="1">
+        </div>
+        <div class="field">
+          <label for="maxVal">Maximum Value</label>
+          <input type="number" id="maxVal" value="20" step="1">
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="worksheets">Number of Worksheets</label>
+        <input type="number" id="worksheets" value="20" min="1" max="200" step="1">
+      </div>
+
+      <div class="row2">
+        <div class="field">
+          <label for="puzzlesPerPage">Puzzles per Page</label>
+          <input type="number" id="puzzlesPerPage" value="6" min="1" max="20" step="1">
+        </div>
+        <div class="field">
+          <label for="solutionsPerPage">Solutions per Page</label>
+          <input type="number" id="solutionsPerPage" value="20" min="1" max="40" step="1">
+        </div>
+      </div>
+
+      <div class="advanced-toggle" id="advancedToggle">
+        <h2 style="margin:0;">Advanced Settings</h2>
+        <span class="chev">▶</span>
+      </div>
+
+      <div id="advancedPanel">
+
+        <div class="checkline">
+          <input type="checkbox" id="useCustomSize">
+          <label for="useCustomSize" style="margin:0;">Use custom size (any layers ≥ 3)</label>
+        </div>
+        <div class="field" id="customSizeField" style="display:none;">
+          <label for="customSize">Custom Size (layers)</label>
+          <input type="number" id="customSize" value="6" min="3" max="10" step="1">
+        </div>
+
+        <div class="field">
+          <label for="puzzleType">Puzzle Type</label>
+          <select id="puzzleType">
+            <option value="standard" selected>Standard (positive integers)</option>
+            <option value="negative">Negative numbers allowed</option>
+            <option value="decimal">Decimal pyramid (0.5 steps)</option>
+            <option value="fraction">Fraction pyramid (halves/thirds/quarters)</option>
+            <option value="algebra">Algebra pyramid (solve for x)</option>
+            <option value="algebra2">Algebra pyramid (solve for x and y)</option>
+          </select>
+        </div>
+        <div class="sub-note" id="puzzleTypeNote"></div>
+
+        <div class="field">
+          <label for="numberFilter">Number Filter</label>
+          <select id="numberFilter">
+            <option value="none">None (use Min/Max range)</option>
+            <option value="singledigit">Single-digit only (1–9)</option>
+            <option value="twodigit">Two-digit only (10–99)</option>
+            <option value="multiples5">Multiples of 5</option>
+          </select>
+        </div>
+
+        <hr class="sep">
+
+        <div class="checkline">
+          <input type="checkbox" id="mixedDifficulty">
+          <label for="mixedDifficulty" style="margin:0;">Mixed difficulties (randomise per puzzle)</label>
+        </div>
+
+        <div class="checkline">
+          <input type="checkbox" id="mixedSizes">
+          <label for="mixedSizes" style="margin:0;">Mixed sizes (randomise per puzzle)</label>
+        </div>
+        <div class="row2" id="mixedSizesFields" style="display:none;">
+          <div class="field">
+            <label for="sizeMin">Size Min</label>
+            <input type="number" id="sizeMin" value="3" min="3" max="10" step="1">
+          </div>
+          <div class="field">
+            <label for="sizeMax">Size Max</label>
+            <input type="number" id="sizeMax" value="5" min="3" max="10" step="1">
+          </div>
+        </div>
+
+        <hr class="sep">
+
+        <div class="field">
+          <label for="customBottom">Custom Puzzle — bottom row (comma-separated)</label>
+          <textarea id="customBottom" placeholder="e.g. 3, 7, 2, 9"></textarea>
+        </div>
+        <button class="btn-secondary" id="addCustomBtn">Add Custom Puzzle to Batch</button>
+
+        <hr class="sep">
+
+        <div class="btn-row">
+          <button class="btn-secondary" id="saveSettingsBtn">Save Settings</button>
+          <button class="btn-secondary" id="loadSettingsBtn">Load Settings</button>
+        </div>
+      </div>
+
+      <hr class="sep">
+
+      <button class="btn-primary" id="generateBtn">Generate Puzzles</button>
+      <button class="btn-secondary" id="downloadPuzzlesBtn" disabled>Download Puzzle PDF</button>
+      <button class="btn-secondary" id="downloadAnswersBtn" disabled>Download Answer Sheet PDF (separate booklet)</button>
+
+      <div id="status"></div>
+    </div>
+
+    <div class="card" id="kdpCard">
+      <h2>KDP Book Export</h2>
+      <div class="sub-note" style="margin-top:-4px;">Batch puzzles across the six pyramid types for the printed book. Puzzle pages break per difficulty (header follows the first puzzle on the page); the answer key packs continuously in the same order. Min/Max Value and Number Filter above are shared with this batch.</div>
+
+      <div class="field">
+        <label for="kdpSectionTitle">Section Title</label>
+        <input type="text" id="kdpSectionTitle" value="Pyramid Puzzle">
+      </div>
+
+      <div id="kdpBatchRows"></div>
+      <button class="btn-secondary" id="kdpAddRowBtn" type="button">Add Batch Entry</button>
+
+      <hr class="sep">
+
+      <div class="row2">
+        <div class="field">
+          <label for="kdpStartNumber">Start Number</label>
+          <input type="number" id="kdpStartNumber" value="1" min="1" step="1">
+        </div>
+        <div class="field">
+          <label for="kdpPuzzlesPerPage">Puzzles per Page</label>
+          <input type="number" id="kdpPuzzlesPerPage" value="4" min="1" max="12" step="1">
+        </div>
+      </div>
+      <div class="field">
+        <label for="kdpAnswersPerPage">Answers per Page</label>
+        <input type="number" id="kdpAnswersPerPage" value="12" min="1" max="40" step="1">
+      </div>
+
+      <button class="btn-primary" id="kdpGenerateBtn" type="button">Generate KDP Batch</button>
+      <button class="btn-secondary" id="kdpDownloadPuzzlesBtn" type="button" disabled>Download KDP Puzzle PDF</button>
+      <button class="btn-secondary" id="kdpDownloadAnswersBtn" type="button" disabled>Download KDP Answer Key PDF</button>
+
+      <div id="kdpStatus"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="preview-header">
+      <h2>Preview</h2>
+      <span id="previewMeta"></span>
+    </div>
+    <div id="previewContainer">
+      <div class="placeholder">Set your options and click "Generate Puzzles" to preview worksheets here.</div>
+    </div>
+  </div>
+
+</div>
+
+<script src="../lib/pdf-lib.min.js"></script>
+<script>
+(function(){
+
+  /* ============================================================
+     CORE LINEAR-ALGEBRA ENGINE (structure only — independent of
+     the actual number type used: integer, decimal, fraction, ...)
+     ============================================================ */
+
+  function nCr(n,r){
+    if(r<0||r>n) return 0;
+    let res=1;
+    for(let k=0;k<r;k++) res = res*(n-k)/(k+1);
+    return Math.round(res);
+  }
+
+  // Coefficient vector of cell(level, i) in terms of the n bottom-row unknowns.
+  // level=1 is the apex (1 cell), level=n is the bottom row (n cells).
+  function coeffVector(n, level, i){
+    const vec = new Array(n).fill(0);
+    const steps = n - level;
+    for(let k=0;k<=steps;k++){ vec[i+k] = nCr(steps,k); }
+    return vec;
+  }
+
+  function coeffAt(n, level, i, targetIdx){
+    const steps = n - level;
+    if(targetIdx>=i && targetIdx<=i+steps) return nCr(steps, targetIdx-i);
+    return 0;
+  }
+
+  class Basis {
+    constructor(dim){ this.dim=dim; this.rows=[]; this.pivots=[]; }
+    tryAdd(vec){
+      let v = vec.slice();
+      for(let idx=0; idx<this.rows.length; idx++){
+        const p = this.pivots[idx];
+        if(Math.abs(v[p]) > 1e-9){
+          const factor = v[p] / this.rows[idx][p];
+          for(let k=0;k<this.dim;k++) v[k] -= factor*this.rows[idx][k];
+        }
+      }
+      let pivot = -1;
+      for(let k=0;k<this.dim;k++){ if(Math.abs(v[k])>1e-6){ pivot=k; break; } }
+      if(pivot===-1) return false;
+      this.rows.push(v);
+      this.pivots.push(pivot);
+      return true;
+    }
+    get rank(){ return this.rows.length; }
+  }
+
+  function allCells(n){
+    const cells=[];
+    for(let level=1; level<=n; level++){
+      for(let i=0;i<level;i++) cells.push({level,i,vec:coeffVector(n,level,i)});
+    }
+    return cells;
+  }
+
+  function shuffle(arr){
+    for(let i=arr.length-1;i>0;i--){
+      const j = Math.floor(Math.random()*(i+1));
+      [arr[i],arr[j]] = [arr[j],arr[i]];
+    }
+    return arr;
+  }
+
+  function selectMinimalClues(n, orderedCells){
+    const basis = new Basis(n);
+    const selected = [];
+    for(const cell of orderedCells){
+      if(basis.tryAdd(cell.vec)){
+        selected.push(cell);
+        if(basis.rank===n) break;
+      }
+    }
+    return selected;
+  }
+
+  // Dimension-generic clue selection: works for the n-bottom-unknowns model
+  // (dim = n, Pascal-coefficient vectors) and equally for the 2-unknown
+  // (x, y) algebra model (dim = 2, arbitrary coefficient vectors) — rank
+  // testing only cares about the vectors, not what they represent.
+  function selectCluesFromCells(dim, cells, difficulty){
+    if(difficulty==='hard'){
+      return selectMinimalClues(dim, shuffle(cells.slice()));
+    }
+    if(difficulty==='veryhard'){
+      const byLevel = {};
+      cells.forEach(c => (byLevel[c.level] = byLevel[c.level] || []).push(c));
+      const levelsSorted = Object.keys(byLevel).map(Number).sort((a,b)=>a-b);
+      let ordered = [];
+      for(const level of levelsSorted) ordered = ordered.concat(shuffle(byLevel[level].slice()));
+      return selectMinimalClues(dim, ordered);
+    }
+
+    const pct = difficulty==='easy' ? (0.6 + Math.random()*0.2) : (0.4 + Math.random()*0.2);
+    const shuffled = shuffle(cells.slice());
+    const targetCount = Math.max(dim, Math.round(cells.length*pct));
+    let selected = shuffled.slice(0, targetCount);
+
+    const basis = new Basis(dim);
+    selected.forEach(c => basis.tryAdd(c.vec));
+    if(basis.rank < dim){
+      for(let idx=targetCount; idx<shuffled.length && basis.rank<dim; idx++){
+        const c = shuffled[idx];
+        if(basis.tryAdd(c.vec)) selected.push(c);
+      }
+    }
+    return selected;
+  }
+
+  function selectClues(n, difficulty){
+    return selectCluesFromCells(n, allCells(n), difficulty);
+  }
+
+  function randInt(min,max){ return Math.floor(Math.random()*(max-min+1))+min; }
+  function randSignedInt(min,max){ const mag = randInt(min,max); return Math.random()<0.5 ? -mag : mag; }
+
+  /* ============================================================
+     TWO-VARIABLE ALGEBRA (ax + by) — every bottom brick is an
+     expression in x and y; the pyramid rule propagates coefficients
+     the same way it propagates plain values.
+     ============================================================ */
+
+  function computeCellCoeffsAB(n, aArr, bArr, level, i){
+    const steps = n - level;
+    let A=0, B=0;
+    for(let k=0;k<=steps;k++){ const c = nCr(steps,k); A += c*aArr[i+k]; B += c*bArr[i+k]; }
+    return [A,B];
+  }
+
+  function allCellsAB(n, aArr, bArr){
+    const cells=[];
+    for(let level=1; level<=n; level++){
+      for(let i=0;i<level;i++){
+        const [A,B] = computeCellCoeffsAB(n,aArr,bArr,level,i);
+        cells.push({level, i, vec:[A,B]});
+      }
+    }
+    return cells;
+  }
+
+  function hasRank2(cells){
+    const basis = new Basis(2);
+    let rank = 0;
+    for(const c of cells){ if(basis.tryAdd(c.vec)) rank++; if(rank===2) return true; }
+    return false;
+  }
+
+  function formatExpr(A, B){
+    const parts = [];
+    if(A!==0) parts.push({coef:A, name:'x'});
+    if(B!==0) parts.push({coef:B, name:'y'});
+    if(parts.length===0) return '0';
+    return parts.map((p, idx) => {
+      const mag = Math.abs(p.coef)===1 ? '' : String(Math.abs(p.coef));
+      if(idx===0) return (p.coef<0 ? '-' : '') + mag + p.name;
+      return ' ' + (p.coef<0 ? '-' : '+') + ' ' + mag + p.name;
+    }).join('');
+  }
+
+  /* ============================================================
+     NUMBER-TYPE LAYER: fraction arithmetic + generic pyramid build
+     ============================================================ */
+
+  function gcd(a,b){ a=Math.abs(a); b=Math.abs(b); while(b){ [a,b]=[b,a%b]; } return a||1; }
+  function reduceFraction(f){ const g=gcd(f.num,f.den); return {num:f.num/g, den:f.den/g}; }
+  function addFraction(a,b){ return reduceFraction({ num: a.num*b.den + b.num*a.den, den: a.den*b.den }); }
+  function formatFraction(f){ return f.den===1 ? String(f.num) : `${f.num}/${f.den}`; }
+  function randFraction(){
+    const dens=[2,3,4];
+    const den = dens[randInt(0,dens.length-1)];
+    const num = randInt(1, den*6);
+    return reduceFraction({num,den});
+  }
+
+  function computeLevelsGeneric(n, bottom, addFn){
+    const levels = [];
+    levels[n-1] = bottom.slice();
+    for(let level=n-1; level>=1; level--){
+      const below = levels[level];
+      const row = [];
+      for(let i=0;i<level;i++) row.push(addFn(below[i], below[i+1]));
+      levels[level-1] = row;
+    }
+    return levels;
+  }
+
+  function addFnFor(puzzleType){
+    return puzzleType==='fraction' ? addFraction : (a,b)=>a+b;
+  }
+
+  function formatValue(v, puzzleType){
+    if(puzzleType==='fraction') return formatFraction(v);
+    if(puzzleType==='decimal') return Number(v).toFixed(1);
+    return String(v);
+  }
+
+  function generateBottomValues(n, cfg){
+    if(cfg.puzzleType==='fraction'){
+      return Array.from({length:n}, () => randFraction());
+    }
+    if(cfg.puzzleType==='decimal'){
+      const steps = Math.max(1, Math.round((cfg.maxVal-cfg.minVal)*2));
+      return Array.from({length:n}, () => Math.round((cfg.minVal + 0.5*randInt(0,steps))*10)/10);
+    }
+    // standard / negative / algebra: integers, optionally filtered
+    let lo = cfg.minVal, hi = cfg.maxVal;
+    if(cfg.numberFilter==='singledigit'){ lo=Math.max(cfg.minVal,1); hi=Math.min(cfg.maxVal,9); if(lo>hi){lo=1;hi=9;} }
+    else if(cfg.numberFilter==='twodigit'){ lo=Math.max(cfg.minVal,10); hi=Math.min(cfg.maxVal,99); if(lo>hi){lo=10;hi=99;} }
+    else if(cfg.numberFilter==='multiples5'){
+      const kmin=Math.ceil(lo/5), kmax=Math.floor(hi/5);
+      return Array.from({length:n}, () => (kmax>=kmin ? randInt(kmin,kmax)*5 : Math.round(lo/5)*5));
+    }
+    return Array.from({length:n}, () => randInt(lo,hi));
+  }
+
+  /* ============================================================
+     PUZZLE GENERATION
+     ============================================================ */
+
+  function generateStandardPuzzle(cfg){
+    const n = cfg.size;
+    const bottom = generateBottomValues(n, cfg);
+    const levels = computeLevelsGeneric(n, bottom, addFnFor(cfg.puzzleType));
+    const clues = selectClues(n, cfg.difficulty);
+    const revealedMask = levels.map(row => row.map(() => false));
+    clues.forEach(c => { revealedMask[c.level-1][c.i] = true; });
+    return { n, levels, revealedMask, puzzleType: cfg.puzzleType, difficulty: cfg.difficulty };
+  }
+
+  // "Solve for x": one bottom cell is the unknown. The rest of the bottom row
+  // is given outright, plus one further clue placed at a level chosen by
+  // difficulty (nearer the bottom = simpler expression, nearer the apex =
+  // more algebra steps) so the student forms and solves a linear equation.
+  function generateAlgebraPuzzle(cfg){
+    const n = cfg.size;
+    const intCfg = Object.assign({}, cfg, {puzzleType:'standard'});
+    const bottom = generateBottomValues(n, intCfg);
+    const levels = computeLevelsGeneric(n, bottom, (a,b)=>a+b);
+
+    const vIdx = randInt(0, n-1);
+    const targetLevelMap = { easy: n-1, medium: Math.max(1, Math.ceil(n/2)), hard: 2, veryhard: 1 };
+    let startLevel = targetLevelMap[cfg.difficulty] || 1;
+    startLevel = Math.max(1, Math.min(n, startLevel));
+
+    let candidates = [];
+    for(let lvl=startLevel; lvl>=1; lvl--){
+      for(let i=0;i<lvl;i++){ if(coeffAt(n,lvl,i,vIdx)!==0) candidates.push({level:lvl,i}); }
+      if(candidates.length) break;
+    }
+    if(!candidates.length){
+      for(let lvl=1; lvl<=n; lvl++){
+        for(let i=0;i<lvl;i++){ if(coeffAt(n,lvl,i,vIdx)!==0) candidates.push({level:lvl,i}); }
+      }
+    }
+    const target = candidates[randInt(0, candidates.length-1)];
+
+    const revealedMask = levels.map(row => row.map(() => false));
+    for(let i=0;i<n;i++){ if(i!==vIdx) revealedMask[n-1][i] = true; }
+    revealedMask[target.level-1][target.i] = true;
+
+    return { n, levels, revealedMask, puzzleType:'algebra', difficulty: cfg.difficulty, variableIndex: vIdx, targetCell: target };
+  }
+
+  // Two-variable "solve for x and y": every bottom brick gets its own
+  // random ax + by expression. The pyramid rule propagates (A,B) coefficient
+  // pairs upward exactly like it propagates values, so every cell's total is
+  // A*x + B*y for some (A,B). Difficulty picks a minimal (usually exactly 2,
+  // occasionally more if the first candidates happen to be proportional)
+  // rank-independent set of numeric clues, so the student sets up and solves
+  // simultaneous equations rather than a single-unknown one.
+  function generateAlgebra2Puzzle(cfg){
+    const n = cfg.size;
+    let aArr, bArr, cellsAB, tries = 0;
+    do{
+      aArr = Array.from({length:n}, () => randSignedInt(1,5));
+      bArr = Array.from({length:n}, () => randSignedInt(1,5));
+      cellsAB = allCellsAB(n, aArr, bArr);
+      tries++;
+    } while(!hasRank2(cellsAB) && tries<50);
+
+    const x = randInt(cfg.minVal, cfg.maxVal);
+    const y = randInt(cfg.minVal, cfg.maxVal);
+
+    const levels = [], levelCoeffs = [];
+    for(let level=1; level<=n; level++){
+      const rowVals=[], rowCoeffs=[];
+      for(let i=0;i<level;i++){
+        const [A,B] = computeCellCoeffsAB(n, aArr, bArr, level, i);
+        rowVals.push(A*x + B*y);
+        rowCoeffs.push([A,B]);
+      }
+      levels[level-1] = rowVals;
+      levelCoeffs[level-1] = rowCoeffs;
+    }
+
+    const clueCells = selectCluesFromCells(2, cellsAB, cfg.difficulty);
+    const revealedMask = levels.map(row => row.map(() => false));
+    clueCells.forEach(c => { revealedMask[c.level-1][c.i] = true; });
+
+    return { n, levels, levelCoeffs, revealedMask, puzzleType:'algebra2', difficulty: cfg.difficulty, x, y };
+  }
+
+  function generatePuzzle(cfg){
+    if(cfg.puzzleType === 'algebra') return generateAlgebraPuzzle(cfg);
+    if(cfg.puzzleType === 'algebra2') return generateAlgebra2Puzzle(cfg);
+    return generateStandardPuzzle(cfg);
+  }
+
+  // Builds a puzzle from a teacher-supplied bottom row (any puzzle type/size),
+  // still using the same rank-tested clue selection for the chosen difficulty.
+  function generateCustomPuzzle(bottomValues, difficulty, puzzleType){
+    const n = bottomValues.length;
+    const levels = computeLevelsGeneric(n, bottomValues, addFnFor(puzzleType));
+    const clues = selectClues(n, difficulty);
+    const revealedMask = levels.map(row => row.map(() => false));
+    clues.forEach(c => { revealedMask[c.level-1][c.i] = true; });
+    return { n, levels, revealedMask, puzzleType, difficulty, custom:true };
+  }
+
+  function generateWorksheets(cfg){
+    const worksheets = [];
+    for(let w=0; w<cfg.worksheets; w++){
+      const ws = [];
+      for(let p=0; p<cfg.puzzlesPerPage; p++){
+        const pc = Object.assign({}, cfg);
+        if(cfg.mixedDifficulty){
+          const opts=['easy','medium','hard','veryhard'];
+          pc.difficulty = opts[randInt(0,3)];
+        }
+        if(cfg.mixedSizes){
+          pc.size = randInt(cfg.sizeMin, cfg.sizeMax);
+        }
+        ws.push(generatePuzzle(pc));
+      }
+      worksheets.push(ws);
+    }
+    return worksheets;
+  }
+
+  /* ============================================================
+     UI WIRING
+     ============================================================ */
+
+  const diffDescriptions = {
+    easy: 'Many clues shown (60–80% of bricks). Straightforward arithmetic.',
+    medium: 'Moderate clues (40–60% of bricks). Requires some deduction.',
+    hard: 'Minimum clues, chosen for a guaranteed unique solution via rank testing.',
+    veryhard: 'Minimum clues, preferring the top of the pyramid — little or no information from the bottom row.'
+  };
+  const puzzleTypeNotes = {
+    standard: 'Positive integers within Min/Max Value.',
+    negative: 'Set Minimum Value below 0 to allow negative bricks.',
+    decimal: 'Bricks generated in 0.5 steps within Min/Max Value. Number Filter is ignored.',
+    fraction: 'Bricks are simple fractions (halves/thirds/quarters). Min/Max Value and Number Filter are ignored.',
+    algebra: 'One bottom brick becomes the unknown "x". The rest of the bottom row plus one further clue let students form and solve an equation.',
+    algebra2: 'Every bottom brick is an expression like "3x + 2y". Min/Max Value set the range for the secret x and y. A minimal set of numeric clues (at least 2, more if needed) lets students form and solve simultaneous equations. Number Filter is ignored.'
+  };
+
+  const sizeEl = document.getElementById('size');
+  const difficultyEl = document.getElementById('difficulty');
+  const diffDescEl = document.getElementById('diffDesc');
+  const minValEl = document.getElementById('minVal');
+  const maxValEl = document.getElementById('maxVal');
+  const worksheetsEl = document.getElementById('worksheets');
+  const puzzlesPerPageEl = document.getElementById('puzzlesPerPage');
+  const solutionsPerPageEl = document.getElementById('solutionsPerPage');
+  const statusEl = document.getElementById('status');
+  const previewContainer = document.getElementById('previewContainer');
+  const previewMeta = document.getElementById('previewMeta');
+  const generateBtn = document.getElementById('generateBtn');
+  const downloadPuzzlesBtn = document.getElementById('downloadPuzzlesBtn');
+  const downloadAnswersBtn = document.getElementById('downloadAnswersBtn');
+
+  const advancedToggle = document.getElementById('advancedToggle');
+  const advancedPanel = document.getElementById('advancedPanel');
+  const useCustomSizeEl = document.getElementById('useCustomSize');
+  const customSizeField = document.getElementById('customSizeField');
+  const customSizeEl = document.getElementById('customSize');
+  const puzzleTypeEl = document.getElementById('puzzleType');
+  const puzzleTypeNote = document.getElementById('puzzleTypeNote');
+  const numberFilterEl = document.getElementById('numberFilter');
+  const mixedDifficultyEl = document.getElementById('mixedDifficulty');
+  const mixedSizesEl = document.getElementById('mixedSizes');
+  const mixedSizesFields = document.getElementById('mixedSizesFields');
+  const sizeMinEl = document.getElementById('sizeMin');
+  const sizeMaxEl = document.getElementById('sizeMax');
+  const customBottomEl = document.getElementById('customBottom');
+  const addCustomBtn = document.getElementById('addCustomBtn');
+  const saveSettingsBtn = document.getElementById('saveSettingsBtn');
+  const loadSettingsBtn = document.getElementById('loadSettingsBtn');
+
+  function updateDiffDesc(){ diffDescEl.textContent = diffDescriptions[difficultyEl.value]; }
+  difficultyEl.addEventListener('change', updateDiffDesc);
+  updateDiffDesc();
+
+  function updatePuzzleTypeNote(){
+    puzzleTypeNote.textContent = puzzleTypeNotes[puzzleTypeEl.value];
+    const isStandardish = (puzzleTypeEl.value === 'standard' || puzzleTypeEl.value === 'negative' || puzzleTypeEl.value === 'algebra');
+    // algebra2 (two-variable) is deliberately excluded: Min/Max there means the x,y range, not a number filter target
+    numberFilterEl.disabled = !isStandardish;
+  }
+  puzzleTypeEl.addEventListener('change', updatePuzzleTypeNote);
+  updatePuzzleTypeNote();
+
+  advancedToggle.addEventListener('click', () => {
+    advancedToggle.classList.toggle('open');
+    advancedPanel.classList.toggle('open');
+  });
+
+  useCustomSizeEl.addEventListener('change', () => {
+    customSizeField.style.display = useCustomSizeEl.checked ? 'block' : 'none';
+    sizeEl.disabled = useCustomSizeEl.checked;
+  });
+
+  mixedSizesEl.addEventListener('change', () => {
+    mixedSizesFields.style.display = mixedSizesEl.checked ? 'grid' : 'none';
+  });
+
+  let currentWorksheets = null;
+  let currentConfig = null;
+
+  function setStatus(msg, isError){
+    statusEl.textContent = msg;
+    statusEl.className = isError ? 'error' : '';
+  }
+
+  function effectiveSize(){
+    return useCustomSizeEl.checked
+      ? Math.max(3, Math.min(10, parseInt(customSizeEl.value,10) || 6))
+      : parseInt(sizeEl.value, 10);
+  }
+
+  function readConfig(){
+    const size = effectiveSize();
+    const difficulty = difficultyEl.value;
+    const puzzleType = puzzleTypeEl.value;
+    const numberFilter = numberFilterEl.disabled ? 'none' : numberFilterEl.value;
+    let minVal = parseInt(minValEl.value, 10);
+    let maxVal = parseInt(maxValEl.value, 10);
+    let worksheets = parseInt(worksheetsEl.value, 10);
+    let puzzlesPerPage = parseInt(puzzlesPerPageEl.value, 10);
+    let solutionsPerPage = parseInt(solutionsPerPageEl.value, 10);
+    const mixedDifficulty = mixedDifficultyEl.checked;
+    const mixedSizes = mixedSizesEl.checked;
+    let sizeMin = parseInt(sizeMinEl.value,10), sizeMax = parseInt(sizeMaxEl.value,10);
+
+    if(isNaN(minVal) || isNaN(maxVal) || isNaN(worksheets) || isNaN(puzzlesPerPage) || isNaN(solutionsPerPage)){
+      throw new Error('Please fill in all numeric fields.');
+    }
+    if(minVal > maxVal) throw new Error('Minimum Value must not exceed Maximum Value.');
+    if(mixedSizes){
+      if(isNaN(sizeMin)||isNaN(sizeMax)) throw new Error('Please set a valid mixed-size range.');
+      sizeMin = Math.max(3, Math.min(10, sizeMin));
+      sizeMax = Math.max(sizeMin, Math.min(10, sizeMax));
+    }
+    worksheets = Math.max(1, Math.min(200, worksheets));
+    puzzlesPerPage = Math.max(1, Math.min(20, puzzlesPerPage));
+    solutionsPerPage = Math.max(1, Math.min(40, solutionsPerPage));
+
+    return { size, difficulty, puzzleType, numberFilter, minVal, maxVal, worksheets, puzzlesPerPage, solutionsPerPage, mixedDifficulty, mixedSizes, sizeMin, sizeMax };
+  }
+
+  function renderPyramidEl(puzzle, showSolution){
+    const wrap = document.createElement('div');
+    wrap.className = 'pyramid';
+    const isAlgebra2 = puzzle.puzzleType === 'algebra2';
+    for(let level=1; level<=puzzle.n; level++){
+      const rowVals = puzzle.levels[level-1];
+      const rowDiv = document.createElement('div');
+      rowDiv.className = 'pyr-row';
+      for(let i=0;i<level;i++){
+        const cell = document.createElement('div');
+        cell.className = 'pyr-cell';
+        const isAlgebraVar = puzzle.puzzleType==='algebra' && level===puzzle.n && i===puzzle.variableIndex;
+        const revealed = showSolution || puzzle.revealedMask[level-1][i];
+
+        if(isAlgebra2){
+          cell.classList.add('algebra2');
+          if(showSolution){
+            cell.textContent = String(rowVals[i]);
+          } else {
+            const [A,B] = puzzle.levelCoeffs[level-1][i];
+            const expr = formatExpr(A,B);
+            if(level===puzzle.n){
+              // bottom row always shows its expression; a clue that also
+              // gives the total is split onto two lines (expr, then
+              // "= total") so long equations stay legible in the cell
+              if(revealed){
+                cell.classList.add('two-line');
+                const l1 = document.createElement('div'); l1.textContent = expr;
+                const l2 = document.createElement('div'); l2.textContent = `= ${rowVals[i]}`;
+                cell.appendChild(l1); cell.appendChild(l2);
+              } else {
+                cell.textContent = expr;
+              }
+            } else if(revealed){
+              cell.textContent = String(rowVals[i]);
+            } else {
+              cell.classList.add('blank');
+            }
+          }
+        } else if(isAlgebraVar){
+          cell.classList.add('variable');
+          cell.textContent = showSolution ? String(rowVals[i]) : 'x';
+        } else if(revealed){
+          cell.textContent = formatValue(rowVals[i], puzzle.puzzleType);
+        } else {
+          cell.classList.add('blank');
+        }
+        rowDiv.appendChild(cell);
+      }
+      wrap.appendChild(rowDiv);
+    }
+    if(isAlgebra2 && showSolution){
+      const caption = document.createElement('div');
+      caption.className = 'pyramid-caption';
+      caption.textContent = `x = ${puzzle.x}, y = ${puzzle.y}`;
+      wrap.appendChild(caption);
+    }
+    if(puzzle.puzzleType==='algebra' && showSolution){
+      const caption = document.createElement('div');
+      caption.className = 'pyramid-caption';
+      caption.textContent = `x = ${puzzle.levels[puzzle.n-1][puzzle.variableIndex]}`;
+      wrap.appendChild(caption);
+    }
+    return wrap;
+  }
+
+  function difficultyLabel(puzzle){
+    const map = {easy:'Easy', medium:'Medium', hard:'Hard', veryhard:'Very Hard'};
+    return map[puzzle.difficulty] || '';
+  }
+
+  function renderPreview(worksheets){
+    previewContainer.innerHTML = '';
+    const total = worksheets.reduce((s,ws) => s+ws.length, 0);
+    previewMeta.textContent = `${worksheets.length} worksheet(s) · ${total} puzzle(s)`;
+
+    worksheets.forEach((ws, wIdx) => {
+      const block = document.createElement('div');
+      block.className = 'worksheet-block';
+      const h3 = document.createElement('h3');
+      h3.textContent = ws[0] && ws[0].custom ? 'Custom Puzzle' : `Worksheet ${wIdx+1}`;
+      block.appendChild(h3);
+
+      const grid = document.createElement('div');
+      grid.className = 'puzzle-grid';
+      ws.forEach((puzzle, pIdx) => {
+        const card = document.createElement('div');
+        card.className = 'puzzle-card';
+        const label = document.createElement('div');
+        label.className = 'p-label';
+        label.textContent = `Puzzle ${pIdx+1}`;
+        card.appendChild(label);
+        if(puzzle.difficulty){
+          const tag = document.createElement('div');
+          tag.className = 'p-tag';
+          tag.textContent = `${puzzle.n}-layer · ${difficultyLabel(puzzle)}`;
+          card.appendChild(tag);
+        }
+        card.appendChild(renderPyramidEl(puzzle, false));
+        grid.appendChild(card);
+      });
+      block.appendChild(grid);
+      previewContainer.appendChild(block);
+    });
+  }
+
+  generateBtn.addEventListener('click', () => {
+    try{
+      const cfg = readConfig();
+      currentConfig = cfg;
+      currentWorksheets = generateWorksheets(cfg);
+      renderPreview(currentWorksheets);
+      const total = cfg.worksheets * cfg.puzzlesPerPage;
+      setStatus(`Generated ${total} puzzle(s) across ${cfg.worksheets} worksheet(s).`);
+      downloadPuzzlesBtn.disabled = false;
+      downloadAnswersBtn.disabled = false;
+    }catch(err){
+      setStatus(err.message, true);
+    }
+  });
+
+  addCustomBtn.addEventListener('click', () => {
+    try{
+      if(puzzleTypeEl.value === 'algebra' || puzzleTypeEl.value === 'algebra2'){
+        throw new Error('Custom puzzles need plain numeric bottom-row values — switch Puzzle Type to Standard, Negative, Decimal, or Fraction first.');
+      }
+      const raw = customBottomEl.value.trim();
+      if(!raw) throw new Error('Enter comma-separated bottom-row values first.');
+      const parts = raw.split(',').map(s => s.trim()).filter(s => s.length);
+      const puzzleType = puzzleTypeEl.value === 'fraction' ? 'fraction' : (puzzleTypeEl.value==='decimal' ? 'decimal' : 'standard');
+      let bottomValues;
+      if(puzzleType==='fraction'){
+        bottomValues = parts.map(p => {
+          const m = p.match(/^(-?\d+)\s*\/\s*(\d+)$/);
+          if(m) return reduceFraction({num:parseInt(m[1],10), den:parseInt(m[2],10)});
+          const num = parseFloat(p);
+          if(isNaN(num)) throw new Error(`"${p}" is not a valid number or fraction.`);
+          return reduceFraction({num: Math.round(num*12), den:12});
+        });
+      } else {
+        bottomValues = parts.map(p => {
+          const num = parseFloat(p);
+          if(isNaN(num)) throw new Error(`"${p}" is not a valid number.`);
+          return puzzleType==='decimal' ? Math.round(num*10)/10 : Math.round(num);
+        });
+      }
+      if(bottomValues.length < 3) throw new Error('Need at least 3 bottom-row values.');
+      if(bottomValues.length > 10) throw new Error('Custom puzzles support up to 10 bottom-row values.');
+
+      const puzzle = generateCustomPuzzle(bottomValues, difficultyEl.value, puzzleType);
+      if(!currentWorksheets) currentWorksheets = [];
+      currentWorksheets.push([puzzle]);
+      renderPreview(currentWorksheets);
+      setStatus('Custom puzzle added to the batch.');
+      downloadPuzzlesBtn.disabled = false;
+      downloadAnswersBtn.disabled = false;
+    }catch(err){
+      setStatus(err.message, true);
+    }
+  });
+
+  const SETTINGS_KEY = 'pyramidGeneratorSettings';
+  saveSettingsBtn.addEventListener('click', () => {
+    try{
+      const cfg = readConfig();
+      cfg.useCustomSize = useCustomSizeEl.checked;
+      cfg.customSize = customSizeEl.value;
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(cfg));
+      setStatus('Settings saved to this browser.');
+    }catch(err){
+      setStatus(err.message, true);
+    }
+  });
+  loadSettingsBtn.addEventListener('click', () => {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if(!raw){ setStatus('No saved settings found in this browser.', true); return; }
+    const cfg = JSON.parse(raw);
+    sizeEl.value = cfg.size <= 5 ? cfg.size : sizeEl.value;
+    difficultyEl.value = cfg.difficulty; updateDiffDesc();
+    puzzleTypeEl.value = cfg.puzzleType; updatePuzzleTypeNote();
+    numberFilterEl.value = cfg.numberFilter || 'none';
+    minValEl.value = cfg.minVal; maxValEl.value = cfg.maxVal;
+    worksheetsEl.value = cfg.worksheets; puzzlesPerPageEl.value = cfg.puzzlesPerPage; solutionsPerPageEl.value = cfg.solutionsPerPage;
+    mixedDifficultyEl.checked = !!cfg.mixedDifficulty;
+    mixedSizesEl.checked = !!cfg.mixedSizes;
+    mixedSizesFields.style.display = mixedSizesEl.checked ? 'grid' : 'none';
+    sizeMinEl.value = cfg.sizeMin || 3; sizeMaxEl.value = cfg.sizeMax || 5;
+    useCustomSizeEl.checked = !!cfg.useCustomSize;
+    customSizeField.style.display = useCustomSizeEl.checked ? 'block' : 'none';
+    sizeEl.disabled = useCustomSizeEl.checked;
+    if(cfg.customSize) customSizeEl.value = cfg.customSize;
+    setStatus('Settings loaded.');
+  });
+
+  /* ============================================================
+     PDF EXPORT (pdf-lib)
+     ============================================================ */
+
+  const PAGE_W = 595.28, PAGE_H = 841.89, MARGIN = 36;
+
+  function gridFor(n){
+    const presets = {1:[1,1],2:[1,2],3:[1,3],4:[2,2],5:[2,3],6:[2,3],7:[2,4],8:[2,4],9:[3,3],10:[2,5],12:[3,4]};
+    if(presets[n]) return {cols:presets[n][0], rows:presets[n][1]};
+    const cols = Math.ceil(Math.sqrt(n));
+    const rows = Math.ceil(n/cols);
+    return {cols, rows};
+  }
+
+  function drawPuzzleBox(page, puzzle, x, top, w, h, label, font, fontBold, showSolution, noteText){
+    const pad = 6;
+    page.drawText(label, { x: x+pad, y: top-14, size: 10, font: fontBold });
+
+    const n = puzzle.n;
+    const isAlgebra2 = puzzle.puzzleType === 'algebra2';
+    const showsCaption = showSolution && (isAlgebra2 || puzzle.puzzleType === 'algebra');
+    const hasNote = !!noteText;
+
+    // Reserve room below the pyramid for whatever gets drawn under it
+    // (the x=/y= solution caption, the worksheet/puzzle note, or both
+    // stacked) so the bottom row never gets drawn into that space.
+    let bottomReserve = 6;
+    if(showsCaption) bottomReserve += 10;
+    if(hasNote) bottomReserve += 9;
+
+    const areaTop = top - 20;
+    const areaHeight = h - 20 - bottomReserve;
+    const areaWidth = w - 2*pad;
+
+    // Algebra2 bottom-row cells hold longer text ("3x + 2y=17"), so use
+    // rectangular bricks (wider than tall) instead of forcing squares.
+    const brickW = isAlgebra2 ? areaWidth/n : Math.max(8, Math.min(areaWidth/n, areaHeight/n));
+    const brickH = isAlgebra2 ? Math.min(areaHeight/n, brickW*0.65) : brickW;
+    const pyrWidth = n*brickW;
+    const startX = x + pad + (areaWidth - pyrWidth)/2;
+
+    function fitFontSize(text, maxWidth, baseSize){
+      let sz = baseSize;
+      while(sz>5 && font.widthOfTextAtSize(text, sz) > maxWidth) sz -= 0.4;
+      return sz;
+    }
+
+    for(let level=1; level<=n; level++){
+      const rowVals = puzzle.levels[level-1];
+      const rowWidth = level*brickW;
+      const rowX = startX + (pyrWidth - rowWidth)/2;
+      const rowTopY = areaTop - (level-1)*brickH;
+      for(let i=0;i<level;i++){
+        const cx = rowX + i*brickW;
+        const cyBottom = rowTopY - brickH;
+        const isAlgebraVar = puzzle.puzzleType==='algebra' && level===puzzle.n && i===puzzle.variableIndex;
+        page.drawRectangle({ x: cx, y: cyBottom, width: brickW, height: brickH, borderColor: PDFLib.rgb(0,0,0), borderWidth: 1 });
+
+        let lines = [];
+        if(isAlgebra2){
+          if(showSolution){
+            lines = [String(rowVals[i])];
+          } else {
+            const [A,B] = puzzle.levelCoeffs[level-1][i];
+            const expr = formatExpr(A,B);
+            const revealed = puzzle.revealedMask[level-1][i];
+            if(level===n){
+              // A clue on the bottom row needs both the expression and its
+              // total; split across two lines so long equations (e.g.
+              // "-3x + 9y = 108") stay legible instead of shrinking to fit
+              // one line.
+              lines = revealed ? [expr, `= ${rowVals[i]}`] : [expr];
+            } else if(revealed){
+              lines = [String(rowVals[i])];
+            }
+          }
+        } else if(isAlgebraVar){
+          lines = [showSolution ? String(rowVals[i]) : 'x'];
+        } else if(showSolution || puzzle.revealedMask[level-1][i]){
+          lines = [formatValue(rowVals[i], puzzle.puzzleType)];
+        }
+        if(lines.length){
+          const baseSize = isAlgebra2 ? (lines.length>1 ? brickH*0.4 : brickH*0.55) : brickH*0.4;
+          const fsize = isAlgebra2
+            ? Math.max(5, Math.min(...lines.map(t => fitFontSize(t, brickW-3, baseSize))))
+            : Math.max(6, baseSize);
+          const lineGap = 1.5;
+          const totalH = lines.length*fsize + (lines.length-1)*lineGap;
+          let ly = cyBottom + (brickH+totalH)/2 - fsize + 1;
+          lines.forEach(ln => {
+            const tw = font.widthOfTextAtSize(ln, fsize);
+            page.drawText(ln, { x: cx + (brickW-tw)/2, y: ly, size: fsize, font });
+            ly -= (fsize+lineGap);
+          });
+        }
+      }
+    }
+
+    if(showsCaption || hasNote){
+      let lineY = top - h + 4;
+      if(hasNote){
+        page.drawText(noteText, { x: x+6, y: lineY, size: 7, font, color: PDFLib.rgb(0.45,0.45,0.45) });
+        lineY += 9;
+      }
+      if(showsCaption){
+        const caption = isAlgebra2 ? `x = ${puzzle.x}, y = ${puzzle.y}` : `x = ${puzzle.levels[n-1][puzzle.variableIndex]}`;
+        const capSize = 8;
+        const capW = font.widthOfTextAtSize(caption, capSize);
+        page.drawText(caption, { x: x + (w-capW)/2, y: lineY, size: capSize, font: fontBold, color: PDFLib.rgb(0.16,0.44,0.44) });
+      }
+    }
+  }
+
+  function layoutPage(page, items, drawItemFn, font, fontBold, headerText, footerText){
+    page.drawText(headerText, { x: MARGIN, y: PAGE_H-MARGIN, size: 16, font: fontBold });
+    const contentTop = PAGE_H - MARGIN - 30;
+    const contentBottom = MARGIN + 20;
+    const contentHeight = contentTop - contentBottom;
+    const contentWidth = PAGE_W - 2*MARGIN;
+    const {cols, rows} = gridFor(items.length);
+    const cellW = contentWidth/cols, cellH = contentHeight/rows;
+
+    items.forEach((item, idx) => {
+      const col = idx % cols, row = Math.floor(idx/cols);
+      const boxX = MARGIN + col*cellW;
+      const boxTop = contentTop - row*cellH;
+      drawItemFn(item, boxX, boxTop, cellW, cellH, idx);
+    });
+
+    page.drawText(footerText, { x: PAGE_W/2 - 30, y: MARGIN/2, size: 10, font });
+  }
+
+  async function buildPuzzlePDF(worksheets){
+    const { PDFDocument, StandardFonts } = PDFLib;
+    const pdfDoc = await PDFDocument.create();
+    const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+
+    worksheets.forEach((ws, wIdx) => {
+      const page = pdfDoc.addPage([PAGE_W, PAGE_H]);
+      const title = ws[0] && ws[0].custom ? 'Custom Puzzle' : `Worksheet ${wIdx+1}`;
+      layoutPage(
+        page, ws,
+        (puzzle, x, top, w, h, idx) => drawPuzzleBox(page, puzzle, x, top, w, h, `Puzzle ${idx+1}`, font, fontBold, false),
+        font, fontBold,
+        title,
+        `Page ${wIdx+1} of ${worksheets.length}`
+      );
+    });
+    return pdfDoc.save();
+  }
+
+  async function buildAnswerPDF(worksheets, solutionsPerPage){
+    const { PDFDocument, StandardFonts } = PDFLib;
+    const pdfDoc = await PDFDocument.create();
+    const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+
+    const flat = [];
+    worksheets.forEach((ws, wIdx) => ws.forEach((puzzle, pIdx) => flat.push({puzzle, w:wIdx+1, p:pIdx+1})));
+
+    const pagesCount = Math.ceil(flat.length / solutionsPerPage);
+    for(let pg=0; pg<pagesCount; pg++){
+      const page = pdfDoc.addPage([PAGE_W, PAGE_H]);
+      const items = flat.slice(pg*solutionsPerPage, (pg+1)*solutionsPerPage);
+      layoutPage(
+        page, items,
+        (item, x, top, w, h, idx) => {
+          const solNum = pg*solutionsPerPage + idx + 1;
+          const sub = item.puzzle.custom ? '(Custom)' : `(WS ${item.w}, P${item.p})`;
+          drawPuzzleBox(page, item.puzzle, x, top, w, h, `Solution ${solNum}`, font, fontBold, true, sub);
+        },
+        font, fontBold,
+        'Answer Sheet',
+        `Page ${pg+1} of ${pagesCount}`
+      );
+    }
+    return pdfDoc.save();
+  }
+
+  function downloadBytes(bytes, filename){
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  downloadPuzzlesBtn.addEventListener('click', async () => {
+    if(!currentWorksheets){ setStatus('Generate puzzles first.', true); return; }
+    if(typeof PDFLib === 'undefined'){ setStatus('pdf-lib.min.js not found — place it next to this HTML file.', true); return; }
+    try{
+      setStatus('Building puzzle PDF…');
+      const bytes = await buildPuzzlePDF(currentWorksheets);
+      downloadBytes(bytes, 'pyramid-puzzles.pdf');
+      setStatus('Puzzle PDF downloaded.');
+    }catch(err){
+      setStatus('PDF build failed: ' + err.message, true);
+    }
+  });
+
+  downloadAnswersBtn.addEventListener('click', async () => {
+    if(!currentWorksheets){ setStatus('Generate puzzles first.', true); return; }
+    if(typeof PDFLib === 'undefined'){ setStatus('pdf-lib.min.js not found — place it next to this HTML file.', true); return; }
+    try{
+      setStatus('Building answer sheet PDF…');
+      const bytes = await buildAnswerPDF(currentWorksheets, currentConfig ? currentConfig.solutionsPerPage : 20);
+      downloadBytes(bytes, 'pyramid-answers.pdf');
+      setStatus('Answer sheet PDF downloaded.');
+    }catch(err){
+      setStatus('PDF build failed: ' + err.message, true);
+    }
+  });
+
+  /* ============================================================
+     KDP BOOK EXPORT
+     ============================================================ */
+
+  const DIFF_ORDER = ['easy','medium','hard','veryhard'];
+  const DIFF_LABELS = { easy:'Easy', medium:'Medium', hard:'Hard', veryhard:'Very Hard' };
+  const KDP_TYPE_OPTIONS = [
+    ['standard','Standard'], ['negative','Negative'], ['decimal','Decimal'],
+    ['fraction','Fraction'], ['algebra','Algebra (x)'], ['algebra2','Algebra (x,y)']
+  ];
+  const KDP_DIFF_OPTIONS = [['easy','Easy'],['medium','Medium'],['hard','Hard'],['veryhard','Very Hard']];
+
+  let batchEntries = [
+    { type:'standard', size:5, difficulty:'easy', quantity:10 }
+  ];
+  let currentKdpPuzzles = null;
+
+  const kdpSectionTitleEl = document.getElementById('kdpSectionTitle');
+  const kdpBatchRows = document.getElementById('kdpBatchRows');
+  const kdpAddRowBtn = document.getElementById('kdpAddRowBtn');
+  const kdpStartNumberEl = document.getElementById('kdpStartNumber');
+  const kdpPuzzlesPerPageEl = document.getElementById('kdpPuzzlesPerPage');
+  const kdpAnswersPerPageEl = document.getElementById('kdpAnswersPerPage');
+  const kdpGenerateBtn = document.getElementById('kdpGenerateBtn');
+  const kdpDownloadPuzzlesBtn = document.getElementById('kdpDownloadPuzzlesBtn');
+  const kdpDownloadAnswersBtn = document.getElementById('kdpDownloadAnswersBtn');
+  const kdpStatusEl = document.getElementById('kdpStatus');
+
+  function kdpSectionTitle(){
+    const v = kdpSectionTitleEl.value.trim();
+    return v.length ? v : 'Pyramid Puzzle';
+  }
+
+  function setKdpStatus(msg, isError){
+    kdpStatusEl.textContent = msg;
+    kdpStatusEl.className = isError ? 'error' : '';
+  }
+
+  function renderKdpBatchRows(){
+    kdpBatchRows.innerHTML = '';
+    const head = document.createElement('div');
+    head.className = 'kdp-row-header';
+    head.innerHTML = '<span>Type</span><span>Layers</span><span>Difficulty</span><span>Qty</span><span></span>';
+    kdpBatchRows.appendChild(head);
+
+    batchEntries.forEach((entry, idx) => {
+      const row = document.createElement('div');
+      row.className = 'kdp-row';
+
+      const typeSel = document.createElement('select');
+      KDP_TYPE_OPTIONS.forEach(([v,l]) => {
+        const opt = document.createElement('option'); opt.value=v; opt.textContent=l;
+        if(entry.type===v) opt.selected = true;
+        typeSel.appendChild(opt);
+      });
+      typeSel.addEventListener('change', () => { entry.type = typeSel.value; });
+
+      const sizeInput = document.createElement('input');
+      sizeInput.type='number'; sizeInput.min='3'; sizeInput.max='10'; sizeInput.value=entry.size;
+      sizeInput.addEventListener('change', () => {
+        entry.size = Math.max(3, Math.min(10, parseInt(sizeInput.value,10)||3));
+        sizeInput.value = entry.size;
+      });
+
+      const diffSel = document.createElement('select');
+      KDP_DIFF_OPTIONS.forEach(([v,l]) => {
+        const opt = document.createElement('option'); opt.value=v; opt.textContent=l;
+        if(entry.difficulty===v) opt.selected = true;
+        diffSel.appendChild(opt);
+      });
+      diffSel.addEventListener('change', () => { entry.difficulty = diffSel.value; });
+
+      const qtyInput = document.createElement('input');
+      qtyInput.type='number'; qtyInput.min='1'; qtyInput.value=entry.quantity;
+      qtyInput.addEventListener('change', () => {
+        entry.quantity = Math.max(1, parseInt(qtyInput.value,10)||1);
+        qtyInput.value = entry.quantity;
+      });
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type='button'; removeBtn.className='kdp-remove'; removeBtn.textContent='✕';
+      removeBtn.title = 'Remove this entry';
+      removeBtn.addEventListener('click', () => {
+        batchEntries.splice(idx,1);
+        renderKdpBatchRows();
+      });
+
+      row.appendChild(typeSel);
+      row.appendChild(sizeInput);
+      row.appendChild(diffSel);
+      row.appendChild(qtyInput);
+      row.appendChild(removeBtn);
+      kdpBatchRows.appendChild(row);
+    });
+  }
+  renderKdpBatchRows();
+
+  kdpAddRowBtn.addEventListener('click', () => {
+    batchEntries.push({ type:'standard', size:5, difficulty:'easy', quantity:10 });
+    renderKdpBatchRows();
+  });
+
+  // Builds the full ordered puzzle list for the batch: grouped into
+  // contiguous blocks by difficulty (easy -> veryhard), each block made up
+  // of every batch entry at that difficulty in the order they were added.
+  // This ordering is what the puzzle-page header and the "#N" numbering
+  // both key off, and the answer key simply follows the same order.
+  function buildKdpPuzzleList(){
+    const minVal = parseInt(minValEl.value, 10);
+    const maxVal = parseInt(maxValEl.value, 10);
+    if(isNaN(minVal) || isNaN(maxVal)) throw new Error('Check Minimum/Maximum Value in Puzzle Settings.');
+    if(minVal > maxVal) throw new Error('Minimum Value must not exceed Maximum Value.');
+    const rawNumberFilter = numberFilterEl.value;
+    const startNumber = Math.max(1, parseInt(kdpStartNumberEl.value,10) || 1);
+
+    if(!batchEntries.length) throw new Error('Add at least one batch entry first.');
+    batchEntries.forEach(e => {
+      if(!e.quantity || e.quantity < 1) throw new Error('Each batch entry needs a quantity of at least 1.');
+      if(!e.size || e.size < 3) throw new Error('Each batch entry needs at least 3 layers.');
+    });
+
+    const list = [];
+    DIFF_ORDER.forEach(diff => {
+      batchEntries.filter(e => e.difficulty === diff).forEach(entry => {
+        const isStandardish = (entry.type==='standard' || entry.type==='negative' || entry.type==='algebra');
+        const cfg = {
+          size: entry.size,
+          difficulty: diff,
+          puzzleType: entry.type,
+          numberFilter: isStandardish ? rawNumberFilter : 'none',
+          minVal, maxVal
+        };
+        for(let q=0; q<entry.quantity; q++) list.push(generatePuzzle(cfg));
+      });
+    });
+    if(!list.length) throw new Error('No puzzles to generate — check your batch entries.');
+    list.forEach((p, idx) => { p.kdpNumber = startNumber + idx; });
+    return list;
+  }
+
+  function summarizeKdpList(list){
+    const counts = {};
+    list.forEach(p => { counts[p.difficulty] = (counts[p.difficulty]||0) + 1; });
+    return DIFF_ORDER.filter(d => counts[d]).map(d => `${DIFF_LABELS[d]}: ${counts[d]}`).join(', ');
+  }
+
+  kdpGenerateBtn.addEventListener('click', () => {
+    try{
+      currentKdpPuzzles = buildKdpPuzzleList();
+      setKdpStatus(`Generated ${currentKdpPuzzles.length} puzzle(s) — ${summarizeKdpList(currentKdpPuzzles)}.`);
+      kdpDownloadPuzzlesBtn.disabled = false;
+      kdpDownloadAnswersBtn.disabled = false;
+    }catch(err){
+      currentKdpPuzzles = null;
+      kdpDownloadPuzzlesBtn.disabled = true;
+      kdpDownloadAnswersBtn.disabled = true;
+      setKdpStatus(err.message, true);
+    }
+  });
+
+  /* ---- KDP PDF export: 6x9in trim, alternating outer-edge header,
+     no page numbers, "#N" puzzle numbering. Puzzle pages break per
+     difficulty block; answer pages pack continuously across the whole
+     batch. Matches the series-wide KDP convention used elsewhere in
+     the suite. ---- */
+
+  const KDP_PAGE_W = 432, KDP_PAGE_H = 648; // 6in x 9in
+  const KDP_OUTER = 36, KDP_GUTTER = 54;
+  const KDP_HEADER_Y = KDP_PAGE_H - 30;
+
+  function layoutKdpPage(page, items, drawItemFn, font, fontBold, headerText, isRightPage){
+    const leftMargin = isRightPage ? KDP_GUTTER : KDP_OUTER;
+    const rightMargin = isRightPage ? KDP_OUTER : KDP_GUTTER;
+    const contentWidth = KDP_PAGE_W - leftMargin - rightMargin;
+
+    const headerSize = 10;
+    const headerW = fontBold.widthOfTextAtSize(headerText, headerSize);
+    const headerX = isRightPage ? (KDP_PAGE_W - KDP_OUTER - headerW) : KDP_OUTER;
+    page.drawText(headerText, { x: headerX, y: KDP_HEADER_Y, size: headerSize, font: fontBold, color: PDFLib.rgb(0.16,0.44,0.44) });
+
+    const contentTop = KDP_HEADER_Y - 16;
+    const contentBottom = 40;
+    const contentHeight = contentTop - contentBottom;
+    const {cols, rows} = gridFor(items.length);
+    const cellW = contentWidth/cols, cellH = contentHeight/rows;
+
+    items.forEach((item, idx) => {
+      const col = idx % cols, row = Math.floor(idx/cols);
+      const boxX = leftMargin + col*cellW;
+      const boxTop = contentTop - row*cellH;
+      drawItemFn(item, boxX, boxTop, cellW, cellH, idx);
+    });
+  }
+
+  // Groups the already difficulty-ordered list into pages, starting a new
+  // page whenever the difficulty changes even if the previous page has
+  // room left — same rule the rest of the series uses.
+  function chunkKdpByDifficulty(list, perPage){
+    const pages = [];
+    let i = 0;
+    while(i < list.length){
+      const diff = list[i].difficulty;
+      const items = [];
+      while(i < list.length && list[i].difficulty === diff && items.length < perPage){
+        items.push(list[i]); i++;
+      }
+      pages.push({ difficulty: diff, items });
+    }
+    return pages;
+  }
+
+  async function buildKdpPuzzlePDF(list, puzzlesPerPage){
+    const { PDFDocument, StandardFonts } = PDFLib;
+    const pdfDoc = await PDFDocument.create();
+    const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+
+    const pages = chunkKdpByDifficulty(list, puzzlesPerPage);
+    pages.forEach((pg, idx) => {
+      const page = pdfDoc.addPage([KDP_PAGE_W, KDP_PAGE_H]);
+      const isRightPage = idx % 2 === 0;
+      const headerText = `${kdpSectionTitle()} - ${DIFF_LABELS[pg.difficulty]}`;
+      layoutKdpPage(
+        page, pg.items,
+        (puzzle, x, top, w, h) => drawPuzzleBox(page, puzzle, x, top, w, h, `#${puzzle.kdpNumber}`, font, fontBold, false),
+        font, fontBold, headerText, isRightPage
+      );
+    });
+    return pdfDoc.save();
+  }
+
+  async function buildKdpAnswerPDF(list, answersPerPage){
+    const { PDFDocument, StandardFonts } = PDFLib;
+    const pdfDoc = await PDFDocument.create();
+    const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+
+    const pagesCount = Math.ceil(list.length / answersPerPage);
+    for(let pg=0; pg<pagesCount; pg++){
+      const page = pdfDoc.addPage([KDP_PAGE_W, KDP_PAGE_H]);
+      const items = list.slice(pg*answersPerPage, (pg+1)*answersPerPage);
+      const isRightPage = pg % 2 === 0;
+      layoutKdpPage(
+        page, items,
+        (puzzle, x, top, w, h) => drawPuzzleBox(page, puzzle, x, top, w, h, `#${puzzle.kdpNumber}`, font, fontBold, true),
+        font, fontBold, `${kdpSectionTitle()} - Answer Key`, isRightPage
+      );
+    }
+    return pdfDoc.save();
+  }
+
+  kdpDownloadPuzzlesBtn.addEventListener('click', async () => {
+    if(!currentKdpPuzzles){ setKdpStatus('Generate the batch first.', true); return; }
+    if(typeof PDFLib === 'undefined'){ setKdpStatus('pdf-lib.min.js not found — place it next to this HTML file.', true); return; }
+    try{
+      setKdpStatus('Building KDP puzzle PDF…');
+      const perPage = Math.max(1, Math.min(12, parseInt(kdpPuzzlesPerPageEl.value,10) || 4));
+      const bytes = await buildKdpPuzzlePDF(currentKdpPuzzles, perPage);
+      downloadBytes(bytes, 'pyramid-kdp-puzzles.pdf');
+      setKdpStatus('KDP puzzle PDF downloaded.');
+    }catch(err){
+      setKdpStatus('PDF build failed: ' + err.message, true);
+    }
+  });
+
+  kdpDownloadAnswersBtn.addEventListener('click', async () => {
+    if(!currentKdpPuzzles){ setKdpStatus('Generate the batch first.', true); return; }
+    if(typeof PDFLib === 'undefined'){ setKdpStatus('pdf-lib.min.js not found — place it next to this HTML file.', true); return; }
+    try{
+      setKdpStatus('Building KDP answer key PDF…');
+      const perPage = Math.max(1, Math.min(40, parseInt(kdpAnswersPerPageEl.value,10) || 12));
+      const bytes = await buildKdpAnswerPDF(currentKdpPuzzles, perPage);
+      downloadBytes(bytes, 'pyramid-kdp-answers.pdf');
+      setKdpStatus('KDP answer key PDF downloaded.');
+    }catch(err){
+      setKdpStatus('PDF build failed: ' + err.message, true);
+    }
+  });
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,2316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- Local dependency: place pdf-lib.min.js in the same folder as this file -->
+<script src="../lib/pdf-lib.min.js"></script>
+<title>Missing Digit Puzzle Maker</title>
+<style>
+  :root {
+    --board: #1e3a2e;
+    --board-dark: #16281f;
+    --frame: #6b4a34;
+    --frame-light: #8a6449;
+    --chalk: #f2f0e6;
+    --chalk-dim: #cfd6c9;
+    --accent: #ffd166;
+    --accent-2: #ef6f6c;
+    --accent-3: #79c9a5;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #0c1712;
+    font-family: "Segoe UI", Verdana, sans-serif;
+    color: var(--chalk);
+    display: flex;
+    justify-content: center;
+    padding: 24px 12px;
+  }
+  .frame {
+    background: var(--frame);
+    border-radius: 10px;
+    padding: 14px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    max-width: 960px;
+    width: 100%;
+  }
+  .board {
+    background: var(--board);
+    background-image: radial-gradient(ellipse at top left, rgba(255,255,255,0.03), transparent 60%);
+    border: 2px solid var(--board-dark);
+    border-radius: 6px;
+    padding: 24px;
+  }
+  h1 {
+    font-family: "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive;
+    font-size: 2.1em;
+    margin: 0 0 4px 0;
+    color: var(--accent);
+    text-shadow: 0 1px 0 rgba(0,0,0,0.3);
+  }
+  .subtitle { color: var(--chalk-dim); margin-bottom: 20px; font-size: 0.95em; }
+
+  .templates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .tpl-btn {
+    font-family: "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive;
+    font-size: 1.05em;
+    background: transparent;
+    border: 2px dashed var(--chalk-dim);
+    color: var(--chalk);
+    padding: 8px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .tpl-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .tpl-btn.active { background: var(--accent); border-color: var(--accent); color: #24371f; font-weight: bold; border-style: solid; }
+
+  .config-panel {
+    background: rgba(0,0,0,0.18);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-bottom: 18px;
+    display: none;
+  }
+  .config-panel.visible { display: block; }
+  .config-row { margin-bottom: 14px; }
+  .config-row:last-child { margin-bottom: 0; }
+  .config-label {
+    display: block;
+    font-size: 0.85em;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--chalk-dim);
+    margin-bottom: 6px;
+  }
+  .config-panel select, .config-panel input[type=number] {
+    background: var(--board-dark);
+    color: var(--chalk);
+    border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 4px;
+    padding: 5px 8px;
+    font-size: 0.95em;
+  }
+  .radio-group, .checkbox-group { display: flex; gap: 14px; flex-wrap: wrap; }
+  .radio-group label, .checkbox-group label {
+    display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 0.95em;
+  }
+  .hint { color: var(--chalk-dim); font-size: 0.8em; margin-top: 4px; font-style: italic; }
+
+  .generate-btn {
+    font-family: "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive;
+    font-size: 1.2em;
+    background: var(--accent-3);
+    color: #133023;
+    border: none;
+    padding: 10px 26px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: bold;
+    box-shadow: 0 3px 0 rgba(0,0,0,0.3);
+  }
+  .generate-btn:hover { filter: brightness(1.08); }
+  .generate-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,0.3); }
+
+  .puzzle-output { margin-top: 24px; min-height: 80px; }
+  .puzzle-card {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 8px;
+    padding: 20px;
+    display: inline-block;
+  }
+  .status-line { color: var(--chalk-dim); font-size: 0.85em; margin-bottom: 14px; }
+
+  .arith-row { display: flex; align-items: center; gap: 10px; margin: 2px 0; }
+  .arith-grid { display: grid; grid-auto-flow: column; gap: 3px; }
+  .op-symbol { width: 1.6em; text-align: center; font-size: 1.4em; color: var(--chalk-dim); }
+  .rule { border-top: 3px solid var(--chalk); margin: 6px 0; }
+
+  .digit-cell {
+    width: 2.1em; height: 2.1em;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.4em; font-family: "Courier New", monospace;
+  }
+  .digit-cell.known { color: var(--chalk); }
+  .digit-cell.blank {
+    color: transparent;
+    border: 2px solid var(--accent);
+    border-radius: 4px;
+    background: rgba(255,209,102,0.08);
+  }
+  .digit-cell.letter {
+    border: 2px solid var(--accent-2);
+    border-radius: 4px;
+    background: rgba(239,111,108,0.1);
+    color: var(--accent-2);
+    font-weight: bold;
+  }
+  .digit-cell.empty { visibility: hidden; }
+  .digit-cell.placeholder { color: var(--chalk-dim); opacity: 0.6; }
+  .carry-cell {
+    width: 2.1em; height: 1.3em;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.85em; color: var(--accent); opacity: 0.85;
+  }
+
+  .divbox { display: flex; align-items: flex-start; gap: 0; }
+  .divisor-label { font-size: 1.4em; font-family: "Courier New", monospace; padding: 0.55em 0.3em 0 0; }
+  .bracket { border-left: 3px solid var(--chalk); border-top: 3px solid var(--chalk); padding: 0 6px 2px 8px; }
+  .answer-line { margin-top: 12px; font-size: 1.1em; }
+  .answer-line .digit-cell { display: inline-flex; }
+
+  footer { margin-top: 22px; color: var(--chalk-dim); font-size: 0.78em; text-align: center; }
+
+  .tabbar { display: flex; gap: 8px; margin-bottom: 18px; }
+  .tabbtn {
+    font-family: "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive;
+    font-size: 1.05em;
+    padding: 8px 18px;
+    border: 2px solid rgba(255,255,255,0.15);
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    background: rgba(0,0,0,0.2);
+    color: var(--chalk-dim);
+    font-weight: bold;
+    cursor: pointer;
+  }
+  .tabbtn.active { background: rgba(255,255,255,0.05); color: var(--accent); border-color: var(--accent); }
+
+  .digit-cell.blank.interactive { padding: 0; color: initial; }
+  .cell-input {
+    width: 1.5em; height: 1.5em;
+    text-align: center;
+    font-size: 1em;
+    font-family: "Courier New", monospace;
+    background: transparent;
+    border: none;
+    color: var(--chalk);
+    outline: none;
+  }
+  .digit-cell.blank.correct { border-color: var(--accent-3); background: rgba(121,201,165,0.18); }
+  .digit-cell.blank.incorrect { border-color: var(--accent-2); background: rgba(239,111,108,0.22); }
+  .digit-cell.letter.correct { border-color: var(--accent-3); background: rgba(121,201,165,0.18); color: var(--accent-3); }
+  .digit-cell.letter.incorrect { border-color: var(--accent-2); background: rgba(239,111,108,0.22); color: var(--accent-2); }
+
+  .letter-key {
+    display: flex; flex-wrap: wrap; gap: 14px;
+    margin-top: 18px; padding-top: 14px;
+    border-top: 1px dashed rgba(255,255,255,0.15);
+  }
+  .letter-key-item { display: flex; align-items: center; gap: 6px; }
+  .letter-key-item .letter-label {
+    font-family: "Courier New", monospace;
+    font-weight: bold; font-size: 1.2em; color: var(--accent-2);
+    width: 1.3em; text-align: center;
+  }
+  .letter-input {
+    width: 2em; padding: 5px 4px;
+    text-align: center;
+    font-size: 1em;
+    font-family: "Courier New", monospace;
+    background: var(--board-dark);
+    color: var(--chalk);
+    border: 2px solid rgba(255,255,255,0.25);
+    border-radius: 4px;
+  }
+  .letter-input.correct { border-color: var(--accent-3); background: rgba(121,201,165,0.18); }
+  .letter-input.incorrect { border-color: var(--accent-2); background: rgba(239,111,108,0.22); }
+
+  .play-controls { margin-top: 18px; display: flex; gap: 10px; align-items: center; }
+  .play-controls .generate-btn { font-size: 1em; padding: 8px 20px; }
+  .play-controls .try-again-btn { background: var(--accent-2); color: #2a0f0e; }
+  .solved-banner {
+    margin-top: 14px;
+    display: inline-block;
+    padding: 8px 18px;
+    background: var(--accent-3);
+    color: #133023;
+    font-weight: bold;
+    border-radius: 6px;
+  }
+</style>
+</head>
+<body>
+<div class="frame"><div class="board">
+  <h1>Missing Digit Puzzle Maker</h1>
+  <div class="subtitle">Pick a template, choose your settings, generate a puzzle with a guaranteed unique solution.</div>
+
+  <div class="tabbar">
+    <button class="tabbtn active" id="tabPlayBtn" type="button">🎯 Board (Play)</button>
+    <button class="tabbtn" id="tabWorksheetBtn" type="button">📄 Worksheet (Print)</button>
+  </div>
+
+  <div class="templates" id="templateButtons"></div>
+  <div class="config-panel" id="configPanel"></div>
+
+  <div id="playSection">
+    <button class="generate-btn" id="playGenerateBtn">New Puzzle</button>
+    <div id="playStatus" class="status-line"></div>
+    <div class="puzzle-output" id="playOutput"></div>
+  </div>
+
+  <div id="worksheetSection" style="display:none;">
+  <button class="generate-btn" id="generateBtn">Generate Puzzle</button>
+
+  <div class="config-panel visible" id="kdpPanel" style="margin-top:14px;">
+    <div class="config-row"><label class="config-label">KDP Booklet Export</label>
+      <div class="hint">Puzzles ramp automatically from easiest (#1) to hardest (#N) — no difficulty picker needed.</div>
+    </div>
+    <div class="config-row">
+      <label class="config-label">Start number</label>
+      <input type="number" id="kdpStartNumber" value="1" min="1">
+    </div>
+    <div class="config-row">
+      <label class="config-label">Number of puzzles</label>
+      <input type="number" id="kdpNumPuzzles" value="8" min="1" max="40">
+    </div>
+    <div class="config-row">
+      <label class="config-label">Puzzles per page</label>
+      <select id="kdpPerPage">
+        <option value="1">1</option><option value="2">2</option>
+        <option value="4" selected>4</option><option value="6">6</option>
+      </select>
+    </div>
+    <div class="config-row">
+      <label class="config-label">Answers per page</label>
+      <select id="kdpAnswersPerPage">
+        <option value="4">4</option><option value="6">6</option><option value="8">8</option>
+        <option value="9">9</option><option value="12" selected>12</option><option value="16">16</option>
+      </select>
+    </div>
+    <div class="config-row"><label><input type="checkbox" id="kdpIncludeAnswers" checked> Include answer key pages</label></div>
+    <div class="config-row"><label><input type="checkbox" id="kdpHideCarries"> Hide carry digits (Short/Long Multiplication)</label></div>
+    <button class="generate-btn" id="kdpGenerateBtn" style="background:var(--accent);">Generate KDP Booklet PDF</button>
+  </div>
+
+  <div class="config-panel visible" id="kdpWholePanel" style="margin-top:14px; border-color: var(--accent-3);">
+    <div class="config-row"><label class="config-label">Whole Section Export</label>
+      <div class="hint">Runs every ready template in book order (Addition, Subtraction, Short Multiplication, Long Multiplication, Short Division — Long Division is parked) into one PDF. Numbering runs continuously across all of them; answer pages pack together across templates rather than one booklet per template.</div>
+    </div>
+    <div class="config-row">
+      <label class="config-label">Start number</label>
+      <input type="number" id="kdpWholeStartNumber" value="1" min="1">
+    </div>
+    <div class="config-row">
+      <label class="config-label">Puzzles per template</label>
+      <div id="kdpWholeCounts" style="display:flex; flex-wrap:wrap; gap:12px;"></div>
+      <div class="hint">Each template ramps easiest-to-hardest independently over its own count.</div>
+    </div>
+    <div class="config-row">
+      <label class="config-label">Puzzles per page</label>
+      <select id="kdpWholePerPage">
+        <option value="1">1</option><option value="2">2</option>
+        <option value="4" selected>4</option><option value="6">6</option>
+      </select>
+    </div>
+    <div class="config-row">
+      <label class="config-label">Answers per page</label>
+      <select id="kdpWholeAnswersPerPage">
+        <option value="4">4</option><option value="6">6</option><option value="8">8</option>
+        <option value="9">9</option><option value="12" selected>12</option><option value="16">16</option>
+      </select>
+    </div>
+    <div class="config-row"><label><input type="checkbox" id="kdpWholeIncludeAnswers" checked> Include answer key pages</label></div>
+    <div class="config-row"><label><input type="checkbox" id="kdpWholeHideCarries"> Hide carry digits (Short/Long Multiplication)</label></div>
+    <button class="generate-btn" id="kdpWholeGenerateBtn" style="background:var(--accent-3);">Generate Whole Section PDF</button>
+  </div>
+
+  <div class="puzzle-output" id="puzzleOutput"></div>
+
+  </div>
+
+  <footer>Trial build — solver-verified unique solutions on every generation.</footer>
+</div></div>
+
+<script>
+/* =========================================================================
+   ENGINE  (ported from core.js / generate.js — logic unchanged, no require/exports)
+   ========================================================================= */
+
+function randInt(min, max) { return min + Math.floor(Math.random() * (max - min + 1)); }
+function randDigits(len) {
+  if (len === 1) return randInt(0, 9);
+  return randInt(10 ** (len - 1), 10 ** len - 1);
+}
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function gcd(a, b) { return b === 0 ? a : gcd(b, a % b); }
+
+class Puzzle {
+  constructor(kind) {
+    this.kind = kind;
+    this.cells = new Map();
+    this.trueValues = new Map();
+    this.columns = [];
+  }
+  setCell(key, digit, isLeading) {
+    this.cells.set(key, { known: digit });
+    this.trueValues.set(key, digit);
+    this._leading = this._leading || new Set();
+    if (isLeading) this._leading.add(key);
+  }
+  isLeading(key) { return this._leading && this._leading.has(key); }
+  mask(key, kind, id) { this.cells.set(key, { unknown: kind, id: id ?? key }); }
+}
+
+function makeAdditionPuzzle(operands) {
+  const result = operands.reduce((a, b) => a + b, 0);
+  const opDigitsLTR = operands.map(n => String(n).split('').map(Number));
+  const resultDigitsLTR = String(result).split('').map(Number);
+  const maxLen = resultDigitsLTR.length;
+  const p = new Puzzle('add');
+  p.operandCount = operands.length;
+  p.width = maxLen;
+  p.resultLen = maxLen;
+  p.operandLens = opDigitsLTR.map(a => a.length);
+  opDigitsLTR.forEach((digits, k) => {
+    const len = digits.length;
+    for (let i = 0; i < len; i++) {
+      const place = len - 1 - i;
+      p.setCell(`op${k}_${place}`, digits[i], place === len - 1);
+    }
+  });
+  for (let i = 0; i < maxLen; i++) {
+    const place = maxLen - 1 - i;
+    p.setCell(`res_${place}`, resultDigitsLTR[i], place === maxLen - 1);
+  }
+  p.columns = [];
+  for (let place = 0; place < maxLen; place++) {
+    const addendKeys = [];
+    for (let k = 0; k < operands.length; k++) if (place < p.operandLens[k]) addendKeys.push(`op${k}_${place}`);
+    p.columns.push({ type: 'add', addendKeys, resultKey: `res_${place}`, place });
+  }
+  return p;
+}
+
+function makeSubtractionPuzzle(minuend, subtrahend) {
+  if (subtrahend > minuend) [minuend, subtrahend] = [subtrahend, minuend];
+  const diff = minuend - subtrahend;
+  const topLTR = String(minuend).split('').map(Number);
+  const botLTR = String(subtrahend).split('').map(Number);
+  const diffLTR = String(diff).split('').map(Number);
+  const width = topLTR.length;
+  const p = new Puzzle('sub');
+  p.width = width;
+  for (let i = 0; i < topLTR.length; i++) {
+    const place = topLTR.length - 1 - i;
+    p.setCell(`top_${place}`, topLTR[i], place === topLTR.length - 1);
+  }
+  for (let i = 0; i < botLTR.length; i++) {
+    const place = botLTR.length - 1 - i;
+    p.setCell(`bot_${place}`, botLTR[i], place === botLTR.length - 1 && botLTR.length > 1);
+  }
+  for (let i = 0; i < diffLTR.length; i++) {
+    const place = diffLTR.length - 1 - i;
+    p.setCell(`dif_${place}`, diffLTR[i], place === diffLTR.length - 1 && diffLTR.length > 1);
+  }
+  p.columns = [];
+  for (let place = 0; place < width; place++) {
+    p.columns.push({
+      type: 'sub', topKey: `top_${place}`,
+      botKey: p.cells.has(`bot_${place}`) ? `bot_${place}` : null,
+      resultKey: p.cells.has(`dif_${place}`) ? `dif_${place}` : null,
+      place,
+    });
+  }
+  return p;
+}
+
+function makeShortMultiplicationPuzzle(multiplicand, multiplier) {
+  const mcDigitsLTR = String(multiplicand).split('').map(Number);
+  const product = multiplicand * multiplier;
+  const prodDigitsLTR = String(product).split('').map(Number);
+  const mcLen = mcDigitsLTR.length;
+  const prodLen = prodDigitsLTR.length;
+  const p = new Puzzle('shortmul');
+  p.mcLen = mcLen; p.prodLen = prodLen;
+  for (let i = 0; i < mcLen; i++) { const place = mcLen - 1 - i; p.setCell(`mc_${place}`, mcDigitsLTR[i], place === mcLen - 1); }
+  p.setCell('mult', multiplier, true);
+  for (let i = 0; i < prodLen; i++) { const place = prodLen - 1 - i; p.setCell(`prod_${place}`, prodDigitsLTR[i], place === prodLen - 1); }
+  p.trueCarries = new Map();
+  let carry = 0;
+  for (let place = 0; place < mcLen; place++) {
+    const val = mcDigitsLTR[mcLen - 1 - place] * multiplier + carry;
+    carry = Math.floor(val / 10);
+    if (place < mcLen - 1) p.trueCarries.set(place + 1, carry);
+  }
+  p.columns = [];
+  for (let place = 0; place < prodLen; place++) {
+    p.columns.push({ type: 'shortmul', mcKey: place < mcLen ? `mc_${place}` : null, multKey: 'mult', resultKey: `prod_${place}`, place });
+  }
+  return p;
+}
+
+function makeLongMultiplicationPuzzle(multiplicand, multiplier) {
+  const mcDigitsLTR = String(multiplicand).split('').map(Number);
+  const mrDigitsLTR = String(multiplier).split('').map(Number);
+  const mcLen = mcDigitsLTR.length;
+  const mrLen = mrDigitsLTR.length;
+  const p = new Puzzle('longmul');
+  p.mcLen = mcLen; p.mrLen = mrLen;
+  const mcVal = [...mcDigitsLTR].reverse();
+  for (let place = 0; place < mcLen; place++) p.setCell(`mc_${place}`, mcVal[place], place === mcLen - 1);
+  const mrVal = [...mrDigitsLTR].reverse();
+  for (let place = 0; place < mrLen; place++) p.setCell(`mr_${place}`, mrVal[place], place === mrLen - 1);
+  p.rows = []; p.chains = []; p.trueRowCarries = [];
+  for (let r = 0; r < mrLen; r++) {
+    const digitR = mrVal[r];
+    const rowDigits = [];
+    const rowCarries = new Map();
+    let carry = 0;
+    for (let i = 0; i < mcLen; i++) {
+      const val = mcVal[i] * digitR + carry;
+      rowDigits[i] = val % 10;
+      carry = Math.floor(val / 10);
+      if (i < mcLen - 1) rowCarries.set(i + 1, carry);
+    }
+    let rowLen = mcLen;
+    if (carry > 0) { rowDigits[mcLen] = carry; rowLen = mcLen + 1; }
+    const rowIsAllZero = digitR === 0;
+    for (let i = 0; i < rowLen; i++) {
+      const gridPlace = r + i;
+      p.setCell(`pp${r}_${gridPlace}`, rowDigits[i], !rowIsAllZero && i === rowLen - 1);
+    }
+    p.rows.push({ r, digitR, rowLen, gridStart: r, gridEnd: r + rowLen - 1 });
+    p.trueRowCarries.push(rowCarries);
+    const chain = [];
+    for (let i = 0; i < rowLen; i++) {
+      const gridPlace = r + i;
+      chain.push({ type: 'shortmul', mcKey: i < mcLen ? `mc_${i}` : null, multKey: `mr_${r}`, resultKey: `pp${r}_${gridPlace}`, place: gridPlace });
+    }
+    p.chains.push(chain);
+  }
+  const product = multiplicand * multiplier;
+  const prodDigitsLTR = String(product).split('').map(Number);
+  const prodLen = prodDigitsLTR.length;
+  const prodVal = [...prodDigitsLTR].reverse();
+  for (let place = 0; place < prodLen; place++) p.setCell(`prod_${place}`, prodVal[place], place === prodLen - 1);
+  p.prodLen = prodLen;
+  const finalChain = [];
+  for (let place = 0; place < prodLen; place++) {
+    const addendKeys = [];
+    for (const row of p.rows) if (place >= row.gridStart && place <= row.gridEnd) addendKeys.push(`pp${row.r}_${place}`);
+    finalChain.push({ type: 'add', addendKeys, resultKey: `prod_${place}`, place });
+  }
+  p.chains.push(finalChain);
+  return p;
+}
+
+function makeShortDivisionPuzzle(dividend, divisor) {
+  const quotient = Math.floor(dividend / divisor);
+  const trueRemainder = dividend % divisor;
+  const dvdDigitsLTR = String(dividend).split('').map(Number);
+  const divDigitsLTR = String(divisor).split('').map(Number);
+  const dvdLen = dvdDigitsLTR.length;
+  const divLen = divDigitsLTR.length;
+  const p = new Puzzle('shortdiv');
+  p.dvdLen = dvdLen; p.divLen = divLen;
+  const dvdVal = [...dvdDigitsLTR].reverse();
+  for (let place = 0; place < dvdLen; place++) p.setCell(`dvd_${place}`, dvdVal[place], place === dvdLen - 1);
+  const divVal = [...divDigitsLTR].reverse();
+  for (let place = 0; place < divLen; place++) p.setCell(`div_${place}`, divVal[place], place === divLen - 1);
+  const divisorKeys = [], divisorWeights = [];
+  for (let place = 0; place < divLen; place++) { divisorKeys.push(`div_${place}`); divisorWeights.push(10 ** place); }
+  const chain = [];
+  const quotientDigitsByPlace = new Map();
+  p.trueStepRemainders = new Map();
+  let runningRemainder = 0;
+  for (let place = dvdLen - 1; place >= 0; place--) {
+    p.trueStepRemainders.set(place, runningRemainder);
+    const value = runningRemainder * 10 + dvdVal[place];
+    const qDigit = Math.floor(value / divisor);
+    runningRemainder = value % divisor;
+    quotientDigitsByPlace.set(place, qDigit);
+  }
+  for (let place = 0; place < dvdLen; place++) p.setCell(`q_${place}`, quotientDigitsByPlace.get(place), false);
+  for (let place = dvdLen - 1; place >= 0; place--) {
+    chain.push({ type: 'shortdiv', dvdKey: `dvd_${place}`, divisorKeys, divisorWeights, qKey: `q_${place}`, place });
+  }
+  const remKeys = [], remWeights = [];
+  if (trueRemainder > 0) {
+    const remDigitsLTR = String(trueRemainder).split('').map(Number);
+    const remVal = [...remDigitsLTR].reverse();
+    for (let place = 0; place < remDigitsLTR.length; place++) {
+      p.setCell(`rem_${place}`, remVal[place], place === remDigitsLTR.length - 1);
+      remKeys.push(`rem_${place}`); remWeights.push(10 ** place);
+    }
+  }
+  chain.push({ type: 'remcheck', remKeys, remWeights });
+  p.chains = [chain];
+  p.trueRemainder = trueRemainder;
+  p.trueQuotient = quotient;
+  return p;
+}
+
+function analyseDecimalExpansion(remainderStart, divisor, maxSteps = 200) {
+  let remainder = remainderStart;
+  const seen = new Map();
+  const digits = [];
+  for (let i = 0; i < maxSteps; i++) {
+    if (remainder === 0) return { digits, prefixLen: digits.length, period: 0, R0: null, terminates: true };
+    if (seen.has(remainder)) {
+      const j = seen.get(remainder);
+      return { digits, prefixLen: j, period: i - j, R0: remainder, terminates: false };
+    }
+    seen.set(remainder, i);
+    remainder *= 10;
+    digits.push(Math.floor(remainder / divisor));
+    remainder %= divisor;
+  }
+  throw new Error('decimal expansion did not resolve within maxSteps');
+}
+
+function makeLongDivisionPuzzle(dividend, divisor, { answerFormat = 'remainder' } = {}) {
+  const dvdDigitsLTR = String(dividend).split('').map(Number);
+  const divDigitsLTR = String(divisor).split('').map(Number);
+  const dvdLen = dvdDigitsLTR.length;
+  const divLen = divDigitsLTR.length;
+  const p = new Puzzle('longdiv');
+  p.dvdLen = dvdLen; p.divLen = divLen; p.answerFormat = answerFormat;
+  const dvdVal = [...dvdDigitsLTR].reverse();
+  for (let place = 0; place < dvdLen; place++) p.setCell(`dvd_${place}`, dvdVal[place], place === dvdLen - 1);
+  const divVal = [...divDigitsLTR].reverse();
+  for (let place = 0; place < divLen; place++) p.setCell(`div_${place}`, divVal[place], place === divLen - 1);
+  const divisorKeys = [], divisorWeights = [];
+  for (let place = 0; place < divLen; place++) { divisorKeys.push(`div_${place}`); divisorWeights.push(10 ** place); }
+  const intQuotientByPlace = new Map();
+  p.trueStepRemainders = new Map();
+  let running = 0;
+  for (let place = dvdLen - 1; place >= 0; place--) {
+    p.trueStepRemainders.set(place, running);
+    const value = running * 10 + dvdVal[place];
+    intQuotientByPlace.set(place, Math.floor(value / divisor));
+    running = value % divisor;
+  }
+  for (let place = 0; place < dvdLen; place++) p.setCell(`q_${place}`, intQuotientByPlace.get(place), false);
+  const chain = [];
+  for (let place = dvdLen - 1; place >= 0; place--) {
+    chain.push({ type: 'shortdiv', dvdKey: `dvd_${place}`, divisorKeys, divisorWeights, qKey: `q_${place}`, place });
+  }
+  const remainderAfterInteger = running;
+  p.trueRemainder = remainderAfterInteger;
+  p.trueQuotient = Math.floor(dividend / divisor);
+
+  if (answerFormat === 'remainder' || answerFormat === 'mixed') {
+    const remKeys = [], remWeights = [];
+    if (remainderAfterInteger > 0) {
+      const remDigitsLTR = String(remainderAfterInteger).split('').map(Number);
+      const remVal = [...remDigitsLTR].reverse();
+      for (let place = 0; place < remDigitsLTR.length; place++) {
+        p.setCell(`rem_${place}`, remVal[place], place === remDigitsLTR.length - 1);
+        remKeys.push(`rem_${place}`); remWeights.push(10 ** place);
+      }
+    }
+    chain.push({ type: 'remcheck', remKeys, remWeights });
+    p.chains = [chain]; p.decimal = null;
+    return p;
+  }
+
+  const analysis = analyseDecimalExpansion(remainderAfterInteger, divisor);
+  p.decimal = analysis;
+  for (let i = 0; i < analysis.prefixLen; i++) {
+    p.setCell(`dec_${i}`, analysis.digits[i], false);
+    chain.push({ type: 'shortdiv', dvdKey: null, divisorKeys, divisorWeights, qKey: `dec_${i}`, place: -1 - i });
+  }
+  if (analysis.terminates) {
+    chain.push({ type: 'remcheck', remKeys: [], remWeights: [] });
+    p.chains = [chain];
+    return p;
+  }
+  for (let pos = 0; pos < analysis.period; pos++) {
+    const i = analysis.prefixLen + pos;
+    p.setCell(`cyc_${pos}`, analysis.digits[i], false);
+    chain.push({ type: 'shortdiv', dvdKey: null, divisorKeys, divisorWeights, qKey: `cyc_${pos}`, place: -1000 - pos });
+  }
+  chain.push({ type: 'cyclecheck', targetCarry: analysis.R0 });
+  p.chains = [chain];
+  return p;
+}
+
+function solvePuzzle(p, cap = 2) {
+  const solutions = [];
+  const assignment = new Map();
+  function getCellValue(key) {
+    const cell = p.cells.get(key);
+    if (!cell) return 0;
+    if (cell.known !== undefined) return cell.known;
+    const sym = cell.id;
+    return assignment.has(sym) ? assignment.get(sym) : null;
+  }
+  function symbolOf(key) {
+    const cell = p.cells.get(key);
+    if (!cell || cell.known !== undefined) return null;
+    return cell.id;
+  }
+  function isLeadingKey(key) { return p.isLeading(key); }
+  function symbolLeadingConstraint(sym) {
+    let leading = false;
+    for (const [key, cell] of p.cells) if (cell.unknown && cell.id === sym && isLeadingKey(key)) leading = true;
+    return leading;
+  }
+  const chains = p.chains || [p.columns];
+  function backtrackChain(chainIndex, colIndex, carry) {
+    if (solutions.length >= cap) return;
+    const cols = chains[chainIndex];
+    if (colIndex === cols.length) {
+      if (carry !== 0) return;
+      if (chainIndex + 1 === chains.length) { solutions.push(new Map(assignment)); return; }
+      backtrackChain(chainIndex + 1, 0, 0);
+      return;
+    }
+    const col = cols[colIndex];
+    if (col.type === 'add') {
+      const keys = [...col.addendKeys, col.resultKey];
+      tryAssignAll(keys, () => {
+        const sum = col.addendKeys.reduce((s, k) => s + getCellValue(k), 0) + carry;
+        const rVal = getCellValue(col.resultKey);
+        const expectedR = sum % 10;
+        const carryOut = Math.floor(sum / 10);
+        if (rVal === expectedR) backtrackChain(chainIndex, colIndex + 1, carryOut);
+      });
+    } else if (col.type === 'sub') {
+      const keys = [col.topKey, col.botKey, col.resultKey].filter(Boolean);
+      tryAssignAll(keys, () => {
+        const top = getCellValue(col.topKey);
+        const bot = col.botKey ? getCellValue(col.botKey) : 0;
+        const res = col.resultKey ? getCellValue(col.resultKey) : 0;
+        let val = top - carry - bot;
+        let borrowOut = 0;
+        if (val < 0) { val += 10; borrowOut = 1; }
+        if (val === res) backtrackChain(chainIndex, colIndex + 1, borrowOut);
+      });
+    } else if (col.type === 'shortmul') {
+      const keys = [col.mcKey, col.multKey, col.resultKey].filter(Boolean);
+      tryAssignAll(keys, () => {
+        const mc = col.mcKey ? getCellValue(col.mcKey) : 0;
+        const mult = getCellValue(col.multKey);
+        const val = mc * mult + carry;
+        const expectedR = val % 10;
+        const carryOut = Math.floor(val / 10);
+        const rVal = getCellValue(col.resultKey);
+        if (rVal === expectedR) backtrackChain(chainIndex, colIndex + 1, carryOut);
+      });
+    } else if (col.type === 'shortdiv') {
+      const keys = [col.dvdKey, ...col.divisorKeys, col.qKey].filter(Boolean);
+      tryAssignAll(keys, () => {
+        const dvdDigit = getCellValue(col.dvdKey);
+        const divisorVal = col.divisorKeys.reduce((s, k, idx) => s + getCellValue(k) * col.divisorWeights[idx], 0);
+        if (divisorVal === 0) return;
+        const value = carry * 10 + dvdDigit;
+        const expectedQ = Math.floor(value / divisorVal);
+        const remainderOut = value % divisorVal;
+        const qVal = getCellValue(col.qKey);
+        if (qVal === expectedQ) backtrackChain(chainIndex, colIndex + 1, remainderOut);
+      });
+    } else if (col.type === 'remcheck') {
+      const keys = col.remKeys;
+      tryAssignAll(keys, () => {
+        const composed = col.remKeys.reduce((s, k, idx) => s + getCellValue(k) * col.remWeights[idx], 0);
+        if (composed === carry) backtrackChain(chainIndex, colIndex + 1, 0);
+      });
+    } else if (col.type === 'cyclecheck') {
+      if (carry === col.targetCarry) backtrackChain(chainIndex, colIndex + 1, 0);
+    }
+  }
+  function tryAssignAll(keys, done) {
+    const pending = [];
+    for (const key of keys) {
+      const sym = symbolOf(key);
+      if (sym !== null && !assignment.has(sym) && !pending.includes(sym)) pending.push(sym);
+    }
+    if (pending.length === 0) { done(); return; }
+    assignRest(keys, pending, done);
+  }
+  function assignRest(keys, pending, done) {
+    if (pending.length === 0) { done(); return; }
+    const sym = pending[0];
+    const mustBeNonZero = symbolLeadingConstraint(sym);
+    for (let d = mustBeNonZero ? 1 : 0; d <= 9; d++) {
+      assignment.set(sym, d);
+      assignRest(keys, pending.slice(1), done);
+      if (solutions.length >= cap) { assignment.delete(sym); return; }
+    }
+    assignment.delete(sym);
+  }
+  backtrackChain(0, 0, 0);
+  return { count: solutions.length, solutions };
+}
+
+function maskableKeys(p) { return [...p.cells.keys()]; }
+
+function roleOfKey(kind, key) {
+  if (kind === 'add') return key.startsWith('op') ? 'addend' : 'sum';
+  if (kind === 'sub') {
+    if (key.startsWith('top')) return 'minuend';
+    if (key.startsWith('bot')) return 'subtrahend';
+    return 'difference';
+  }
+  if (kind === 'shortmul') {
+    if (key.startsWith('mc')) return 'multiplicand';
+    if (key === 'mult') return 'multiplier';
+    return 'product';
+  }
+  if (kind === 'longmul') {
+    if (key.startsWith('mc')) return 'multiplicand';
+    if (key.startsWith('mr')) return 'multiplier';
+    if (key.startsWith('pp')) return 'partial_product';
+    return 'product';
+  }
+  if (kind === 'shortdiv' || kind === 'longdiv') {
+    if (key.startsWith('dvd')) return 'dividend';
+    if (key.startsWith('div')) return 'divisor';
+    if (key.startsWith('q_')) return 'quotient';
+    if (key.startsWith('rem')) return 'remainder';
+    if (key.startsWith('dec') || key.startsWith('cyc')) return 'decimal';
+  }
+  return 'other';
+}
+
+function maskForUnique(p, { mode = 'box', numMask, allowedRoles = null, attempts = 40 }) {
+  const allKeys = maskableKeys(p).filter(k => !allowedRoles || allowedRoles.includes(roleOfKey(p.kind, k)));
+  for (let tryCount = Math.min(numMask, allKeys.length); tryCount >= 1; tryCount--) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      for (const [key, digit] of p.trueValues) p.cells.set(key, { known: digit });
+      const chosen = shuffle(allKeys).slice(0, tryCount);
+      if (mode === 'box') {
+        for (const key of chosen) p.mask(key, 'blank', `blank_${key}`);
+      } else {
+        const letterIdForKey = new Map();
+        let nextLetterCode = 65;
+        for (const key of chosen) {
+          const trueVal = p.trueValues.get(key);
+          let existing = null;
+          for (const [k2, sym] of letterIdForKey) if (p.trueValues.get(k2) === trueVal) { existing = sym; break; }
+          letterIdForKey.set(key, existing || String.fromCharCode(nextLetterCode++));
+        }
+        for (const key of chosen) p.mask(key, 'letter', letterIdForKey.get(key));
+      }
+      const { count } = solvePuzzle(p, 2);
+      if (count === 1) return { maskedCount: tryCount, maskedKeys: [...chosen], mode };
+    }
+  }
+  return null;
+}
+
+function digitsToShowForCycle(period, target) {
+  if (period >= target) return period;
+  return Math.ceil(target / period) * period;
+}
+
+/* =========================================================================
+   RENDERING — builds DOM (HTML strings) from a solved/masked Puzzle
+   ========================================================================= */
+
+function cellHTML(p, key, exists, extraClass) {
+  if (!exists) return `<div class="digit-cell empty"></div>`;
+  const cell = p.cells.get(key);
+  if (!cell) return `<div class="digit-cell placeholder">0</div>`;
+  if (cell.known !== undefined) return `<div class="digit-cell known ${extraClass||''}">${cell.known}</div>`;
+  if (cell.unknown === 'blank') return `<div class="digit-cell blank" data-key="${key}"></div>`;
+  return `<div class="digit-cell letter" data-key="${key}" data-letter="${cell.id}">${cell.id}</div>`;
+}
+
+function gridRow(cellsHTML, width) {
+  return `<div class="arith-grid" style="grid-template-columns: repeat(${width}, 2.1em);">${cellsHTML.join('')}</div>`;
+}
+
+function renderAddition(p) {
+  const w = p.width;
+  let html = '';
+  for (let k = 0; k < p.operandCount; k++) {
+    const cells = [];
+    for (let place = w - 1; place >= 0; place--) cells.push(cellHTML(p, `op${k}_${place}`, place < p.operandLens[k]));
+    html += `<div class="arith-row"><div class="op-symbol">${k === 0 ? '' : '+'}</div>${gridRow(cells, w)}</div>`;
+  }
+  html += `<div class="rule" style="margin-left:1.6em; width:${w * 2.1}em;"></div>`;
+  const resCells = [];
+  for (let place = w - 1; place >= 0; place--) resCells.push(cellHTML(p, `res_${place}`, true));
+  html += `<div class="arith-row"><div class="op-symbol"></div>${gridRow(resCells, w)}</div>`;
+  return html;
+}
+
+function renderSubtraction(p) {
+  const w = p.width;
+  const topCells = [], botCells = [];
+  for (let place = w - 1; place >= 0; place--) {
+    topCells.push(cellHTML(p, `top_${place}`, true));
+    botCells.push(p.cells.has(`bot_${place}`) ? cellHTML(p, `bot_${place}`, true) : `<div class="digit-cell empty"></div>`);
+  }
+  let html = `<div class="arith-row"><div class="op-symbol"></div>${gridRow(topCells, w)}</div>`;
+  html += `<div class="arith-row"><div class="op-symbol">-</div>${gridRow(botCells, w)}</div>`;
+  html += `<div class="rule" style="margin-left:1.6em; width:${w * 2.1}em;"></div>`;
+  const difCells = [];
+  for (let place = w - 1; place >= 0; place--) difCells.push(p.cells.has(`dif_${place}`) ? cellHTML(p, `dif_${place}`, true) : `<div class="digit-cell known">0</div>`);
+  html += `<div class="arith-row"><div class="op-symbol"></div>${gridRow(difCells, w)}</div>`;
+  return html;
+}
+
+function renderShortMultiplication(p, opts) {
+  const w = Math.max(p.mcLen, p.prodLen);
+  let html = '';
+  if (opts.showCarries) {
+    const carryCells = [];
+    for (let place = w - 1; place >= 0; place--) {
+      const c = p.trueCarries.get(place);
+      carryCells.push(`<div class="carry-cell">${c !== undefined ? c : ''}</div>`);
+    }
+    html += `<div class="arith-row"><div class="op-symbol"></div>${gridRow(carryCells, w)}</div>`;
+  }
+  const mcCells = [];
+  for (let place = w - 1; place >= 0; place--) mcCells.push(cellHTML(p, `mc_${place}`, place < p.mcLen));
+  html += `<div class="arith-row"><div class="op-symbol"></div>${gridRow(mcCells, w)}</div>`;
+  const multCells = [];
+  for (let place = w - 1; place >= 0; place--) multCells.push(place === 0 ? cellHTML(p, 'mult', true) : `<div class="digit-cell empty"></div>`);
+  html += `<div class="arith-row"><div class="op-symbol">&times;</div>${gridRow(multCells, w)}</div>`;
+  html += `<div class="rule" style="margin-left:1.6em; width:${w * 2.1}em;"></div>`;
+  const prodCells = [];
+  for (let place = w - 1; place >= 0; place--) prodCells.push(cellHTML(p, `prod_${place}`, place < p.prodLen));
+  html += `<div class="arith-row"><div class="op-symbol"></div>${gridRow(prodCells, w)}</div>`;
+  return html;
+}
+
+function renderLongMultiplication(p, opts) {
+  const w = Math.max(p.mcLen, p.prodLen);
+  let html = '';
+  const mcCells = [], mrCells = [];
+  for (let place = w - 1; place >= 0; place--) {
+    mcCells.push(cellHTML(p, `mc_${place}`, place < p.mcLen));
+    mrCells.push(cellHTML(p, `mr_${place}`, place < p.mrLen));
+  }
+  html += `<div class="arith-row"><div class="op-symbol"></div>${gridRow(mcCells, w)}</div>`;
+  html += `<div class="arith-row"><div class="op-symbol">&times;</div>${gridRow(mrCells, w)}</div>`;
+  html += `<div class="rule" style="margin-left:1.6em; width:${w * 2.1}em;"></div>`;
+  for (const row of p.rows) {
+    if (opts.showCarries) {
+      const carryCells = [];
+      for (let place = w - 1; place >= 0; place--) {
+        const localPlace = place - row.gridStart;
+        const c = (place >= row.gridStart) ? p.trueRowCarries[row.r].get(localPlace) : undefined;
+        carryCells.push(`<div class="carry-cell">${c !== undefined ? c : ''}</div>`);
+      }
+      html += `<div class="arith-row"><div class="op-symbol"></div>${gridRow(carryCells, w)}</div>`;
+    }
+    const rowCells = [];
+    for (let place = w - 1; place >= 0; place--) {
+      if (place > row.gridEnd) rowCells.push(`<div class="digit-cell empty"></div>`);
+      else if (place >= row.gridStart) rowCells.push(cellHTML(p, `pp${row.r}_${place}`, true));
+      else rowCells.push(`<div class="digit-cell placeholder">0</div>`);
+    }
+    html += `<div class="arith-row"><div class="op-symbol"></div>${gridRow(rowCells, w)}</div>`;
+  }
+  if (p.rows.length > 1) html += `<div class="rule" style="margin-left:1.6em; width:${w * 2.1}em;"></div>`;
+  const prodCells = [];
+  for (let place = w - 1; place >= 0; place--) prodCells.push(cellHTML(p, `prod_${place}`, place < p.prodLen));
+  html += `<div class="arith-row"><div class="op-symbol"></div>${gridRow(prodCells, w)}</div>`;
+  return html;
+}
+
+function renderDivisorLabelHTML(p, divLen) {
+  const cells = [];
+  for (let place = divLen - 1; place >= 0; place--) cells.push(cellHTML(p, `div_${place}`, true));
+  return `<div class="arith-grid" style="grid-template-columns: repeat(${divLen}, 1.6em);">${cells.map(c=>c.replace('2.1em','1.6em')).join('')}</div>`;
+}
+
+function renderShortDivision(p, opts) {
+  const qCells = [], dvdCells = [];
+  for (let place = p.dvdLen - 1; place >= 0; place--) {
+    qCells.push(cellHTML(p, `q_${place}`, true));
+    dvdCells.push(cellHTML(p, `dvd_${place}`, true));
+  }
+  let html = `<div class="divbox">
+    <div class="divisor-label">${renderDivisorLabelHTML(p, p.divLen)}</div>
+    <div>
+      <div class="arith-row">${gridRow(qCells, p.dvdLen)}</div>
+      <div class="bracket">${gridRow(dvdCells, p.dvdLen)}</div>
+    </div>
+  </div>`;
+  if (opts.showStepRemainders) {
+    const stepCells = [];
+    for (let place = p.dvdLen - 1; place >= 0; place--) {
+      const r = p.trueStepRemainders.get(place);
+      stepCells.push(`<div class="carry-cell">${r > 0 ? r : ''}</div>`);
+    }
+    html += `<div class="arith-row" style="margin-left:2.4em;">${gridRow(stepCells, p.dvdLen)}<span class="hint">&nbsp;remainder carried into each step</span></div>`;
+  }
+  if (p.trueRemainder > 0) {
+    const remLen = String(p.trueRemainder).length;
+    const remCells = [];
+    for (let i = 0; i < remLen; i++) remCells.push(cellHTML(p, `rem_${remLen - 1 - i}`, true));
+    html += `<div class="answer-line">remainder: ${gridRow(remCells, remLen)}</div>`;
+  }
+  return html;
+}
+
+function renderLongDivision(p, opts) {
+  const qCells = [], dvdCells = [];
+  for (let place = p.dvdLen - 1; place >= 0; place--) {
+    qCells.push(cellHTML(p, `q_${place}`, true));
+    dvdCells.push(cellHTML(p, `dvd_${place}`, true));
+  }
+  let html = `<div class="divbox">
+    <div class="divisor-label">${renderDivisorLabelHTML(p, p.divLen)}</div>
+    <div>
+      <div class="arith-row">${gridRow(qCells, p.dvdLen)}</div>
+      <div class="bracket">${gridRow(dvdCells, p.dvdLen)}</div>
+    </div>
+  </div>`;
+
+  if (p.answerFormat === 'remainder') {
+    if (p.trueRemainder > 0) {
+      const remLen = String(p.trueRemainder).length;
+      const remCells = [];
+      for (let i = 0; i < remLen; i++) remCells.push(cellHTML(p, `rem_${remLen - 1 - i}`, true));
+      html += `<div class="answer-line">remainder: ${gridRow(remCells, remLen)}</div>`;
+    } else {
+      html += `<div class="answer-line">exact division — no remainder</div>`;
+    }
+  } else if (p.answerFormat === 'mixed') {
+    if (p.trueRemainder > 0) {
+      const remLen = String(p.trueRemainder).length;
+      const remCells = [];
+      for (let i = 0; i < remLen; i++) remCells.push(cellHTML(p, `rem_${remLen - 1 - i}`, true));
+      html += `<div class="answer-line">answer: ${gridRow(qCells, p.dvdLen)} <span style="margin:0 4px;">${gridRow(remCells, remLen)} / ${renderDivisorLabelHTML(p, p.divLen)}</span></div>`;
+    } else {
+      html += `<div class="answer-line">answer: ${gridRow(qCells, p.dvdLen)} (exact)</div>`;
+    }
+  } else if (p.answerFormat === 'decimal') {
+    const prefixCells = [];
+    for (let i = 0; i < p.decimal.prefixLen; i++) prefixCells.push(cellHTML(p, `dec_${i}`, true));
+    let decimalHTML = `<span class="op-symbol" style="width:auto;">0.</span>` + gridRow(prefixCells, Math.max(p.decimal.prefixLen,1));
+    if (p.decimal.terminates) {
+      html += `<div class="answer-line">decimal: ${decimalHTML}</div>`;
+    } else {
+      const period = p.decimal.period;
+      const total = digitsToShowForCycle(period, opts.cycleDisplayTarget || 12);
+      const repeats = total / period;
+      const cycleCells = [];
+      for (let r = 0; r < repeats; r++) for (let pos = 0; pos < period; pos++) cycleCells.push(cellHTML(p, `cyc_${pos}`, true));
+      html += `<div class="answer-line">decimal: ${decimalHTML}${gridRow(cycleCells, total)}<span class="op-symbol">&hellip;</span></div>`;
+    }
+  }
+
+  if (opts.showStepRemainders) {
+    const stepCells = [];
+    for (let place = p.dvdLen - 1; place >= 0; place--) {
+      const r = p.trueStepRemainders.get(place);
+      stepCells.push(`<div class="carry-cell">${r > 0 ? r : ''}</div>`);
+    }
+    html += `<div class="arith-row" style="margin-left:2.4em;">${gridRow(stepCells, p.dvdLen)}<span class="hint">&nbsp;remainder carried into each step</span></div>`;
+  }
+  return html;
+}
+
+/* =========================================================================
+   UI  — template metadata, dynamic config panels, wiring
+   ========================================================================= */
+
+const TEMPLATES = [
+  {
+    id: 'add', label: 'Addition',
+    roles: [['addend','Addends'], ['sum','Sum']],
+    configHTML: () => `
+      <div class="config-row"><label class="config-label">Number of addends</label>
+        <select id="cfg-numOperands"><option value="2">2</option><option value="3">3</option></select></div>
+      <div class="config-row"><label class="config-label">Digits per number</label>
+        <select id="cfg-digitLen"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option></select></div>
+      <div class="config-row"><label class="config-label">Number of masked cells</label>
+        <input type="number" id="cfg-numMask" value="3" min="1" max="12"></div>
+    `,
+    generate: (roles) => {
+      const numOperands = +document.getElementById('cfg-numOperands').value;
+      const digitLen = +document.getElementById('cfg-digitLen').value;
+      const numMask = +document.getElementById('cfg-numMask').value;
+      const operands = Array.from({length: numOperands}, () => randDigits(digitLen));
+      const p = makeAdditionPuzzle(operands);
+      const result = maskForUnique(p, { mode: currentMode, numMask, allowedRoles: roles, attempts: 60 });
+      return { p, result, render: () => renderAddition(p) };
+    }
+  },
+  {
+    id: 'sub', label: 'Subtraction',
+    roles: [['minuend','Minuend'], ['subtrahend','Subtrahend'], ['difference','Difference']],
+    configHTML: () => `
+      <div class="config-row"><label class="config-label">Digits in minuend</label>
+        <select id="cfg-digitLen"><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option></select></div>
+      <div class="config-row"><label class="config-label">Number of masked cells</label>
+        <input type="number" id="cfg-numMask" value="3" min="1" max="10"></div>
+    `,
+    generate: (roles) => {
+      const digitLen = +document.getElementById('cfg-digitLen').value;
+      const numMask = +document.getElementById('cfg-numMask').value;
+      const a = randDigits(digitLen), b = randDigits(digitLen);
+      const p = makeSubtractionPuzzle(a, b);
+      const result = maskForUnique(p, { mode: currentMode, numMask, allowedRoles: roles, attempts: 60 });
+      return { p, result, render: () => renderSubtraction(p) };
+    }
+  },
+  {
+    id: 'shortmul', label: 'Short Multiplication',
+    roles: [['multiplicand','Multiplicand'], ['multiplier','Multiplier'], ['product','Product']],
+    configHTML: () => `
+      <div class="config-row"><label class="config-label">Multiplicand length</label>
+        <select id="cfg-digitLen"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option></select></div>
+      <div class="config-row"><label class="config-label">Number of masked cells</label>
+        <input type="number" id="cfg-numMask" value="3" min="1" max="8"></div>
+      <div class="config-row"><label><input type="checkbox" id="cfg-showCarries"> Show carries</label></div>
+    `,
+    generate: (roles) => {
+      const digitLen = +document.getElementById('cfg-digitLen').value;
+      const numMask = +document.getElementById('cfg-numMask').value;
+      const showCarries = document.getElementById('cfg-showCarries').checked;
+      const mc = randDigits(digitLen), mult = randInt(2, 9);
+      const p = makeShortMultiplicationPuzzle(mc, mult);
+      const result = maskForUnique(p, { mode: currentMode, numMask, allowedRoles: roles, attempts: 60 });
+      return { p, result, render: () => renderShortMultiplication(p, { showCarries }) };
+    }
+  },
+  {
+    id: 'longmul', label: 'Long Multiplication',
+    roles: [['multiplicand','Multiplicand'], ['multiplier','Multiplier'], ['partial_product','Boxes / Letters in Partial Products'], ['product','Final Product']],
+    configHTML: () => `
+      <div class="config-row"><label class="config-label">Multiplicand length</label>
+        <select id="cfg-mcLen"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option></select></div>
+      <div class="config-row"><label class="config-label">Multiplier length</label>
+        <select id="cfg-mrLen"><option value="2" selected>2</option><option value="3">3</option></select></div>
+      <div class="config-row"><label class="config-label">Number of masked cells</label>
+        <input type="number" id="cfg-numMask" value="4" min="1" max="12"></div>
+      <div class="config-row"><label><input type="checkbox" id="cfg-showCarries"> Show carries</label></div>
+    `,
+    generate: (roles) => {
+      const mcLen = +document.getElementById('cfg-mcLen').value;
+      const mrLen = +document.getElementById('cfg-mrLen').value;
+      const numMask = +document.getElementById('cfg-numMask').value;
+      const showCarries = document.getElementById('cfg-showCarries').checked;
+      const mc = randDigits(mcLen), mr = randDigits(mrLen);
+      const p = makeLongMultiplicationPuzzle(mc, mr);
+      const result = maskForUnique(p, { mode: currentMode, numMask, allowedRoles: roles, attempts: 60 });
+      return { p, result, render: () => renderLongMultiplication(p, { showCarries }) };
+    }
+  },
+  {
+    id: 'shortdiv', label: 'Short Division',
+    roles: [['dividend','Dividend'], ['divisor','Divisor'], ['quotient','Quotient']],
+    configHTML: () => `
+      <div class="config-row"><label class="config-label">Quotient length</label>
+        <select id="cfg-qLen"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option></select></div>
+      <div class="config-row"><label><input type="checkbox" id="cfg-twoDigitDivisor"> Allow 2-digit divisors</label></div>
+      <div class="config-row"><label><input type="checkbox" id="cfg-includeRemainder"> Include a remainder</label></div>
+      <div class="config-row"><label class="config-label">Number of masked cells</label>
+        <input type="number" id="cfg-numMask" value="3" min="1" max="10"></div>
+      <div class="config-row"><label><input type="checkbox" id="cfg-showStepRem"> Show step remainders</label></div>
+    `,
+    generate: (roles) => {
+      const qLen = +document.getElementById('cfg-qLen').value;
+      const twoDigit = document.getElementById('cfg-twoDigitDivisor').checked;
+      const includeRem = document.getElementById('cfg-includeRemainder').checked;
+      const numMask = +document.getElementById('cfg-numMask').value;
+      const showStepRemainders = document.getElementById('cfg-showStepRem').checked;
+      const divisor = twoDigit ? randInt(2, 99) : randInt(2, 9);
+      const quotient = randDigits(qLen);
+      let dividend = quotient * divisor;
+      if (includeRem) dividend += randInt(1, divisor - 1 > 0 ? divisor - 1 : 1);
+      const p = makeShortDivisionPuzzle(dividend, divisor);
+      const result = maskForUnique(p, { mode: currentMode, numMask, allowedRoles: roles, attempts: 60 });
+      return { p, result, render: () => renderShortDivision(p, { showStepRemainders }) };
+    }
+  },
+  {
+    id: 'longdiv', label: 'Long Division',
+    roles: [['dividend','Dividend'], ['divisor','Divisor'], ['quotient','Quotient'], ['remainder','Remainder'], ['decimal','Decimal digits']],
+    configHTML: () => `
+      <div class="config-row"><label class="config-label">Answer format</label>
+        <select id="cfg-answerFormat">
+          <option value="remainder">Remainder</option>
+          <option value="mixed">Mixed number</option>
+          <option value="decimal">Decimal</option>
+        </select></div>
+      <div class="config-row"><label><input type="checkbox" id="cfg-divisorGtDividend"> Divisor &gt; dividend (fraction-to-decimal mode)</label></div>
+      <div class="config-row"><label><input type="checkbox" id="cfg-allowPrefix" checked> Allow non-repeating prefix (mixed recurring decimals)</label></div>
+      <div class="config-row"><label class="config-label">Divisor</label>
+        <select id="cfg-divisor"></select>
+        <span class="hint">Divisor is prime (integer modes) or coprime with the numerator (decimal mode) — no "cancel down to short division" escape.</span></div>
+      <div class="config-row"><label class="config-label">Number of masked cells</label>
+        <input type="number" id="cfg-numMask" value="4" min="1" max="12"></div>
+      <div class="config-row"><label><input type="checkbox" id="cfg-showStepRem"> Show step remainders</label></div>
+    `,
+    onShow: () => {
+      const fmt = () => document.getElementById('cfg-answerFormat').value;
+      const gt = () => document.getElementById('cfg-divisorGtDividend').checked;
+      const prefixAllowed = () => document.getElementById('cfg-allowPrefix').checked;
+      const primes = [3,7,11,13,17,19,23,29,31];
+      const coprimeCandidates = [3,7,9,11,13,17,19,21,23,27];
+      const mixedCandidates = [6,12,14,15,18,22,24,28,33,44];
+      function refreshDivisorOptions() {
+        const sel = document.getElementById('cfg-divisor');
+        let options;
+        if (fmt() !== 'decimal') {
+          options = primes; // integer division: prime divisor avoids the cancel-down escape
+        } else if (prefixAllowed()) {
+          options = [...coprimeCandidates, ...mixedCandidates];
+        } else {
+          options = coprimeCandidates; // pure recurring only, no prefix
+        }
+        sel.innerHTML = options.map(d => `<option value="${d}">${d}</option>`).join('');
+      }
+      document.getElementById('cfg-answerFormat').addEventListener('change', refreshDivisorOptions);
+      document.getElementById('cfg-allowPrefix').addEventListener('change', refreshDivisorOptions);
+      refreshDivisorOptions();
+    },
+    generate: (roles) => {
+      const answerFormat = document.getElementById('cfg-answerFormat').value;
+      const divisorGtDividend = document.getElementById('cfg-divisorGtDividend').checked;
+      const numMask = +document.getElementById('cfg-numMask').value;
+      const showStepRemainders = document.getElementById('cfg-showStepRem').checked;
+      const divisor = +document.getElementById('cfg-divisor').value;
+      let dividend;
+      if (answerFormat === 'decimal' || divisorGtDividend) {
+        do { dividend = randInt(1, divisor - 1); } while (gcd(dividend, divisor) !== 1);
+      } else {
+        const quotient = randDigits(3);
+        dividend = quotient * divisor + randInt(0, divisor - 1);
+      }
+      const p = makeLongDivisionPuzzle(dividend, divisor, { answerFormat });
+      const result = maskForUnique(p, { mode: currentMode, numMask, allowedRoles: roles, attempts: 60 });
+      return { p, result, render: () => renderLongDivision(p, { showStepRemainders, cycleDisplayTarget: 12 }) };
+    }
+  },
+];
+
+let currentTemplate = null;
+let currentMode = 'box';
+
+function buildTemplateButtons() {
+  const container = document.getElementById('templateButtons');
+  container.innerHTML = TEMPLATES.map(t => `<button class="tpl-btn" data-id="${t.id}">${t.label}</button>`).join('');
+  container.querySelectorAll('.tpl-btn').forEach(btn => {
+    btn.addEventListener('click', () => selectTemplate(btn.dataset.id));
+  });
+}
+
+function selectTemplate(id) {
+  currentTemplate = TEMPLATES.find(t => t.id === id);
+  document.querySelectorAll('.tpl-btn').forEach(b => b.classList.toggle('active', b.dataset.id === id));
+  const panel = document.getElementById('configPanel');
+  panel.classList.add('visible');
+
+  const roleCheckboxes = currentTemplate.roles.map(([val, label]) =>
+    `<label><input type="checkbox" class="role-cb" value="${val}" checked> ${label}</label>`
+  ).join('');
+
+  panel.innerHTML = `
+    <div class="config-row">
+      <label class="config-label">Puzzle type</label>
+      <div class="radio-group">
+        <label><input type="radio" name="puzzleMode" value="box" checked> Boxes <span class="hint">(for younger students)</span></label>
+        <label><input type="radio" name="puzzleMode" value="letter"> Letters <span class="hint">(same letter = same digit, always)</span></label>
+      </div>
+    </div>
+    <div class="config-row" id="roleRow">
+      <label class="config-label">Where can boxes/letters appear?</label>
+      <div class="checkbox-group">${roleCheckboxes}</div>
+    </div>
+    ${currentTemplate.configHTML()}
+  `;
+
+  panel.querySelectorAll('input[name=puzzleMode]').forEach(r => r.addEventListener('change', (e) => { currentMode = e.target.value; }));
+
+  if (currentTemplate.onShow) currentTemplate.onShow();
+}
+
+function generatePuzzle() {
+  if (!currentTemplate) return;
+  const allowedRoles = [...document.querySelectorAll('.role-cb:checked')].map(cb => cb.value);
+  if (allowedRoles.length === 0) {
+    document.getElementById('puzzleOutput').innerHTML = `<div class="status-line">Pick at least one place for boxes/letters to appear.</div>`;
+    return;
+  }
+  const { p, result, render } = currentTemplate.generate(allowedRoles);
+  const output = document.getElementById('puzzleOutput');
+  if (!result) {
+    output.innerHTML = `<div class="status-line">Couldn't find a unique puzzle with those settings — try fewer masked cells or different roles.</div>`;
+    return;
+  }
+  output.innerHTML = `
+    <div class="status-line">${result.maskedCount} cell(s) masked &middot; mode: ${result.mode === 'box' ? 'Boxes' : 'Letters'} &middot; unique solution verified.</div>
+    <div class="puzzle-card">${render()}</div>
+  `;
+}
+
+document.getElementById('generateBtn').addEventListener('click', generatePuzzle);
+buildTemplateButtons();
+selectTemplate('add');
+
+/* =========================================================================
+   TAB SWITCHING (Board / Worksheet)
+   ========================================================================= */
+
+let activeAppMode = 'play';
+
+const tabPlayBtn = document.getElementById('tabPlayBtn');
+const tabWorksheetBtn = document.getElementById('tabWorksheetBtn');
+const playSectionEl = document.getElementById('playSection');
+const worksheetSectionEl = document.getElementById('worksheetSection');
+
+function setAppMode(mode) {
+  activeAppMode = mode;
+  const isPlay = mode === 'play';
+  tabPlayBtn.classList.toggle('active', isPlay);
+  tabWorksheetBtn.classList.toggle('active', !isPlay);
+  playSectionEl.style.display = isPlay ? '' : 'none';
+  worksheetSectionEl.style.display = isPlay ? 'none' : '';
+}
+tabPlayBtn.addEventListener('click', () => setAppMode('play'));
+tabWorksheetBtn.addEventListener('click', () => setAppMode('worksheet'));
+
+/* =========================================================================
+   PLAY MODE (interactive board)
+   ========================================================================= */
+
+let currentPlayPuzzle = null; // { p, result, mode }
+let playBoxValues = {};       // key -> typed char
+let playLetterValues = {};    // letterId -> typed char
+let playChecked = false;
+
+function playGeneratePuzzle() {
+  if (!currentTemplate) return;
+  const allowedRoles = [...document.querySelectorAll('.role-cb:checked')].map(cb => cb.value);
+  const playStatus = document.getElementById('playStatus');
+  const playOutput = document.getElementById('playOutput');
+  if (allowedRoles.length === 0) {
+    playStatus.textContent = 'Pick at least one place for boxes/letters to appear.';
+    playOutput.innerHTML = '';
+    return;
+  }
+  const { p, result, render } = currentTemplate.generate(allowedRoles);
+  if (!result) {
+    playStatus.textContent = "Couldn't find a unique puzzle with those settings — try fewer masked cells or different roles.";
+    playOutput.innerHTML = '';
+    return;
+  }
+  currentPlayPuzzle = { p, result, mode: result.mode };
+  playBoxValues = {};
+  playLetterValues = {};
+  playChecked = false;
+  playStatus.textContent = `${result.maskedCount} cell(s) masked \u00b7 mode: ${result.mode === 'box' ? 'Boxes' : 'Letters'}.`;
+  playOutput.innerHTML = `<div class="puzzle-card" id="playPuzzleCard">${render()}</div>`;
+  wirePlayBoard();
+}
+
+function wirePlayBoard() {
+  const card = document.getElementById('playPuzzleCard');
+  if (!card || !currentPlayPuzzle) return;
+  const { p, mode } = currentPlayPuzzle;
+
+  if (mode === 'box') {
+    card.querySelectorAll('.digit-cell.blank').forEach((el) => {
+      const key = el.dataset.key;
+      el.classList.add('interactive');
+      const input = document.createElement('input');
+      input.className = 'cell-input';
+      input.type = 'text';
+      input.inputMode = 'numeric';
+      input.maxLength = 1;
+      input.value = playBoxValues[key] || '';
+      input.addEventListener('input', (e) => {
+        const v = e.target.value.replace(/[^0-9]/g, '').slice(-1);
+        e.target.value = v;
+        playBoxValues[key] = v;
+        el.classList.remove('correct', 'incorrect');
+        updatePlayControls();
+      });
+      el.appendChild(input);
+    });
+    // remove any leftover letter key panel from a previous puzzle
+    const oldKey = document.getElementById('playLetterKey');
+    if (oldKey) oldKey.remove();
+  } else {
+    // letter mode: build a side panel with one input per distinct letter
+    const oldKey = document.getElementById('playLetterKey');
+    if (oldKey) oldKey.remove();
+    const letters = [...new Set([...card.querySelectorAll('.digit-cell.letter')].map((el) => el.dataset.letter))].sort();
+    const keyDiv = document.createElement('div');
+    keyDiv.className = 'letter-key';
+    keyDiv.id = 'playLetterKey';
+    letters.forEach((letter) => {
+      const item = document.createElement('div');
+      item.className = 'letter-key-item';
+      const label = document.createElement('div');
+      label.className = 'letter-label';
+      label.textContent = letter + ' =';
+      const input = document.createElement('input');
+      input.className = 'letter-input';
+      input.type = 'text';
+      input.inputMode = 'numeric';
+      input.maxLength = 1;
+      input.dataset.letter = letter;
+      input.value = playLetterValues[letter] || '';
+      input.addEventListener('input', (e) => {
+        const v = e.target.value.replace(/[^0-9]/g, '').slice(-1);
+        e.target.value = v;
+        playLetterValues[letter] = v;
+        input.classList.remove('correct', 'incorrect');
+        updateLetterCellsDisplay(letter, v);
+        updatePlayControls();
+      });
+      item.appendChild(label);
+      item.appendChild(input);
+      keyDiv.appendChild(item);
+    });
+    document.getElementById('playOutput').appendChild(keyDiv);
+  }
+  updatePlayControls();
+}
+
+function updateLetterCellsDisplay(letter, value) {
+  const card = document.getElementById('playPuzzleCard');
+  card.querySelectorAll(`.digit-cell.letter[data-letter="${letter}"]`).forEach((el) => {
+    el.textContent = value ? value : letter;
+  });
+}
+
+function allPlayFieldsFilled() {
+  if (!currentPlayPuzzle) return false;
+  const { p, mode } = currentPlayPuzzle;
+  if (mode === 'box') {
+    const blankKeys = [...p.cells.entries()].filter(([, c]) => c.unknown === 'blank').map(([k]) => k);
+    return blankKeys.length > 0 && blankKeys.every((k) => playBoxValues[k] !== undefined && playBoxValues[k] !== '');
+  }
+  const letters = [...new Set([...p.cells.values()].filter((c) => c.unknown === 'letter').map((c) => c.id))];
+  return letters.length > 0 && letters.every((l) => playLetterValues[l] !== undefined && playLetterValues[l] !== '');
+}
+
+function playCheck() {
+  const { p, mode } = currentPlayPuzzle;
+  const card = document.getElementById('playPuzzleCard');
+  if (mode === 'box') {
+    card.querySelectorAll('.digit-cell.blank').forEach((el) => {
+      const key = el.dataset.key;
+      const truth = p.trueValues.get(key);
+      const typed = playBoxValues[key];
+      const ok = typed !== undefined && +typed === truth;
+      el.classList.toggle('correct', ok);
+      el.classList.toggle('incorrect', !ok);
+    });
+  } else {
+    const letters = [...new Set([...p.cells.values()].filter((c) => c.unknown === 'letter').map((c) => c.id))];
+    letters.forEach((letter) => {
+      // true digit for this letter: any cell whose id === letter
+      let truth = null;
+      for (const [key, c] of p.cells) {
+        if (c.unknown === 'letter' && c.id === letter) { truth = p.trueValues.get(key); break; }
+      }
+      const typed = playLetterValues[letter];
+      const ok = typed !== undefined && +typed === truth;
+      card.querySelectorAll(`.digit-cell.letter[data-letter="${letter}"]`).forEach((el) => {
+        el.classList.toggle('correct', ok);
+        el.classList.toggle('incorrect', !ok);
+      });
+    });
+    // tint the letter side-inputs too
+    document.querySelectorAll('#playLetterKey .letter-key-item').forEach((item) => {
+      const letter = item.querySelector('.letter-label').textContent.replace(' =', '');
+      const input = item.querySelector('.letter-input');
+      let truth = null;
+      for (const [key, c] of p.cells) {
+        if (c.unknown === 'letter' && c.id === letter) { truth = p.trueValues.get(key); break; }
+      }
+      const typed = playLetterValues[letter];
+      const ok = typed !== undefined && +typed === truth;
+      input.classList.toggle('correct', ok);
+      input.classList.toggle('incorrect', !ok);
+    });
+  }
+  playChecked = true;
+  updatePlayControls();
+}
+
+function playTryAgain() {
+  playBoxValues = {};
+  playLetterValues = {};
+  playChecked = false;
+  const card = document.getElementById('playPuzzleCard');
+  if (!card) return;
+  if (currentPlayPuzzle.mode === 'box') {
+    card.querySelectorAll('.cell-input').forEach((inp) => { inp.value = ''; });
+    card.querySelectorAll('.digit-cell.blank').forEach((el) => el.classList.remove('correct', 'incorrect'));
+  } else {
+    document.querySelectorAll('#playLetterKey .letter-input').forEach((inp) => { inp.value = ''; inp.classList.remove('correct', 'incorrect'); });
+    card.querySelectorAll('.digit-cell.letter').forEach((el) => { el.textContent = el.dataset.letter; el.classList.remove('correct', 'incorrect'); });
+  }
+  updatePlayControls();
+}
+
+function allPlayCorrect() {
+  const card = document.getElementById('playPuzzleCard');
+  if (!card) return false;
+  const cells = currentPlayPuzzle.mode === 'box'
+    ? [...card.querySelectorAll('.digit-cell.blank')]
+    : [...card.querySelectorAll('.digit-cell.letter')];
+  if (!cells.length) return false;
+  return cells.every((el) => el.classList.contains('correct'));
+}
+
+function updatePlayControls() {
+  let controls = document.getElementById('playControlsRow');
+  if (controls) controls.remove();
+  if (!currentPlayPuzzle) return;
+  controls = document.createElement('div');
+  controls.className = 'play-controls';
+  controls.id = 'playControlsRow';
+
+  if (allPlayFieldsFilled() && !(playChecked && allPlayCorrect())) {
+    const checkBtn = document.createElement('button');
+    checkBtn.className = 'generate-btn';
+    checkBtn.textContent = 'CHECK';
+    checkBtn.addEventListener('click', playCheck);
+    controls.appendChild(checkBtn);
+  }
+  if (playChecked) {
+    const tryBtn = document.createElement('button');
+    tryBtn.className = 'generate-btn try-again-btn';
+    tryBtn.textContent = 'TRY AGAIN';
+    tryBtn.addEventListener('click', playTryAgain);
+    controls.appendChild(tryBtn);
+  }
+  if (playChecked && allPlayCorrect()) {
+    const banner = document.createElement('div');
+    banner.className = 'solved-banner';
+    banner.textContent = '\u2714 SOLVED!';
+    controls.appendChild(banner);
+  }
+  document.getElementById('playOutput').appendChild(controls);
+}
+
+document.getElementById('playGenerateBtn').addEventListener('click', playGeneratePuzzle);
+playGeneratePuzzle();
+
+/* =========================================================================
+   KDP BOOKLET EXPORT
+   Each template ramps across 8 canonical difficulty steps (easiest -> hardest).
+   Requesting N puzzles samples proportionally along that same 8-step ramp.
+   Layout conventions match the rest of the KDP series: puzzles/answers-per-page
+   configurable (default 4 / 12), continuous numbering from a start offset,
+   one difficulty step never split awkwardly, alternating outer-edge header
+   with just "Puzzle Name — Difficulty" (no page-size text), no in-app page
+   numbers (the assembler stamps those), reserved bottom margin for the stamp.
+   ========================================================================= */
+
+const LEVEL_PRESETS = {
+  add: [
+    { numOperands:2, digitLen:2, numMask:1, mode:'box' },
+    { numOperands:2, digitLen:2, numMask:2, mode:'box' },
+    { numOperands:2, digitLen:3, numMask:2, mode:'box' },
+    { numOperands:2, digitLen:3, numMask:3, mode:'box' },
+    { numOperands:2, digitLen:4, numMask:3, mode:'box' },
+    { numOperands:3, digitLen:4, numMask:4, mode:'box' },
+    { numOperands:3, digitLen:4, numMask:5, mode:'letter' },
+    { numOperands:3, digitLen:5, numMask:6, mode:'letter' },
+  ],
+  sub: [
+    { digitLen:3, numMask:1, mode:'box' },
+    { digitLen:3, numMask:2, mode:'box' },
+    { digitLen:3, numMask:3, mode:'box' },
+    { digitLen:4, numMask:3, mode:'box' },
+    { digitLen:4, numMask:4, mode:'box' },
+    { digitLen:4, numMask:5, mode:'box' },
+    { digitLen:5, numMask:6, mode:'letter' },
+    { digitLen:5, numMask:7, mode:'letter' },
+  ],
+  shortmul: [
+    { digitLen:2, numMask:1, showCarries:true,  mode:'box' },
+    { digitLen:2, numMask:2, showCarries:true,  mode:'box' },
+    { digitLen:2, numMask:3, showCarries:false, mode:'box' },
+    { digitLen:3, numMask:3, showCarries:false, mode:'box' },
+    { digitLen:3, numMask:4, showCarries:false, mode:'box' },
+    { digitLen:3, numMask:5, showCarries:false, mode:'box' },
+    { digitLen:4, numMask:6, showCarries:false, mode:'letter' },
+    { digitLen:4, numMask:7, showCarries:false, mode:'letter' },
+  ],
+  longmul: [
+    { mcLen:2, mrLen:2, numMask:2, showCarries:true,  mode:'box' },
+    { mcLen:2, mrLen:2, numMask:3, showCarries:true,  mode:'box' },
+    { mcLen:3, mrLen:2, numMask:3, showCarries:false, mode:'box' },
+    { mcLen:3, mrLen:2, numMask:4, showCarries:false, mode:'box' },
+    { mcLen:3, mrLen:2, numMask:5, showCarries:false, mode:'box' },
+    { mcLen:3, mrLen:3, numMask:6, showCarries:false, mode:'box' },
+    { mcLen:4, mrLen:3, numMask:7, showCarries:false, mode:'letter' },
+    { mcLen:4, mrLen:3, numMask:8, showCarries:false, mode:'letter' },
+  ],
+  shortdiv: [
+    { qLen:2, twoDigit:false, includeRem:false, numMask:1, showStepRem:true,  mode:'box' },
+    { qLen:2, twoDigit:false, includeRem:false, numMask:2, showStepRem:true,  mode:'box' },
+    { qLen:2, twoDigit:false, includeRem:true,  numMask:3, showStepRem:true,  mode:'box' },
+    { qLen:3, twoDigit:false, includeRem:true,  numMask:3, showStepRem:false, mode:'box' },
+    { qLen:3, twoDigit:true,  includeRem:true,  numMask:4, showStepRem:false, mode:'box' },
+    { qLen:3, twoDigit:true,  includeRem:true,  numMask:5, showStepRem:false, mode:'box' },
+    { qLen:4, twoDigit:true,  includeRem:true,  numMask:6, showStepRem:false, mode:'letter' },
+    { qLen:4, twoDigit:true,  includeRem:true,  numMask:7, showStepRem:false, mode:'letter' },
+  ],
+  longdiv: [
+    { answerFormat:'remainder', divisor:3,  numMask:2, showStepRem:true,  mode:'box' },
+    { answerFormat:'remainder', divisor:7,  numMask:3, showStepRem:true,  mode:'box' },
+    { answerFormat:'remainder', divisor:11, numMask:3, showStepRem:false, mode:'box' },
+    { answerFormat:'mixed',     divisor:7,  numMask:4, showStepRem:false, mode:'box' },
+    { answerFormat:'mixed',     divisor:11, numMask:5, showStepRem:false, mode:'box' },
+    { answerFormat:'decimal',   divisor:7,  numMask:5, showStepRem:false, mode:'box' },
+    { answerFormat:'decimal',   divisor:12, numMask:6, showStepRem:false, mode:'letter' },
+    { answerFormat:'decimal',   divisor:18, numMask:7, showStepRem:false, mode:'letter' },
+  ],
+};
+
+function sampleLevelPreset(templateId, index, N) {
+  const steps = LEVEL_PRESETS[templateId];
+  if (N <= 1) return steps[0];
+  const pos = (index - 1) / (N - 1);
+  const idx = Math.round(pos * (steps.length - 1));
+  return steps[idx];
+}
+
+// Pure batch generators (mirror each template's generate(), but read from a preset
+// object instead of the live DOM config, so batches don't touch the on-screen UI).
+function genAdditionFromPreset(preset) {
+  const operands = Array.from({ length: preset.numOperands }, () => randDigits(preset.digitLen));
+  const p = makeAdditionPuzzle(operands);
+  const result = maskForUnique(p, { mode: preset.mode, numMask: preset.numMask, allowedRoles: null, attempts: 60 });
+  return { p, result };
+}
+function genSubtractionFromPreset(preset) {
+  const a = randDigits(preset.digitLen), b = randDigits(preset.digitLen);
+  const p = makeSubtractionPuzzle(a, b);
+  const result = maskForUnique(p, { mode: preset.mode, numMask: preset.numMask, allowedRoles: null, attempts: 60 });
+  return { p, result };
+}
+function genShortMulFromPreset(preset) {
+  const mc = randDigits(preset.digitLen), mult = randInt(2, 9);
+  const p = makeShortMultiplicationPuzzle(mc, mult);
+  const result = maskForUnique(p, { mode: preset.mode, numMask: preset.numMask, allowedRoles: null, attempts: 60 });
+  return { p, result, showCarries: preset.showCarries };
+}
+function genLongMulFromPreset(preset) {
+  const mc = randDigits(preset.mcLen), mr = randDigits(preset.mrLen);
+  const p = makeLongMultiplicationPuzzle(mc, mr);
+  const result = maskForUnique(p, { mode: preset.mode, numMask: preset.numMask, allowedRoles: null, attempts: 60 });
+  return { p, result, showCarries: preset.showCarries };
+}
+function genShortDivFromPreset(preset) {
+  const divisor = preset.twoDigit ? randInt(2, 99) : randInt(2, 9);
+  const quotient = randDigits(preset.qLen);
+  let dividend = quotient * divisor;
+  if (preset.includeRem) dividend += randInt(1, divisor - 1 > 0 ? divisor - 1 : 1);
+  const p = makeShortDivisionPuzzle(dividend, divisor);
+  const result = maskForUnique(p, { mode: preset.mode, numMask: preset.numMask, allowedRoles: null, attempts: 60 });
+  return { p, result, showStepRemainders: preset.showStepRem };
+}
+function genLongDivFromPreset(preset) {
+  const divisor = preset.divisor;
+  let dividend;
+  if (preset.answerFormat === 'decimal') {
+    do { dividend = randInt(1, divisor - 1); } while (gcd(dividend, divisor) !== 1);
+  } else {
+    const quotient = randDigits(3);
+    dividend = quotient * divisor + randInt(0, divisor - 1);
+  }
+  const p = makeLongDivisionPuzzle(dividend, divisor, { answerFormat: preset.answerFormat });
+  const result = maskForUnique(p, { mode: preset.mode, numMask: preset.numMask, allowedRoles: null, attempts: 60 });
+  return { p, result, showStepRemainders: preset.showStepRem };
+}
+const KDP_GENERATORS = {
+  add: genAdditionFromPreset, sub: genSubtractionFromPreset,
+  shortmul: genShortMulFromPreset, longmul: genLongMulFromPreset,
+  shortdiv: genShortDivFromPreset, longdiv: genLongDivFromPreset,
+};
+// Which templates have a native PDF layout drawer built so far.
+// longdiv layout works but isn't as tidy as the others yet (many-row cases can run long) —
+// unlocked for use, worth a polish pass later.
+const KDP_RENDERERS_READY = { add: true, sub: true, shortmul: true, longmul: true, shortdiv: true, longdiv: true };
+
+function genPuzzleAtIndex(templateId, index, N, maxTries = 20) {
+  const preset = sampleLevelPreset(templateId, index, N);
+  const gen = KDP_GENERATORS[templateId];
+  for (let t = 0; t < maxTries; t++) {
+    const r = gen(preset);
+    if (r.result) return r;
+  }
+  return null;
+}
+
+/* ---------- pdf-lib drawing helpers ---------- */
+const kdp_mm = v => v * 2.834645669;
+const KDP_PAGE = { w: kdp_mm(152.4), h: kdp_mm(228.6) }; // 6x9in
+const KDP_MARGIN = kdp_mm(8);
+const KDP_SIDE_MARGIN = 30; // pt — 3pt above the 27pt (0.375in) KDP gutter minimum, since content sitting exactly on the line was getting flagged
+const KDP_BOTTOM_RESERVE = kdp_mm(15);
+const KDP_LEVEL_NAMES = ['Very Easy','Easy','Medium','Medium-Hard','Hard','Harder','Very Hard','Hardest'];
+
+function kdp_computeGridSlots(nCols, nRows, pageW, pageH, marginX, marginTop) {
+  const usableW = pageW - 2 * marginX;
+  const usableH = pageH - marginTop - KDP_BOTTOM_RESERVE;
+  const cellW = usableW / nCols, cellH = usableH / nRows;
+  const slots = [];
+  for (let r = 0; r < nRows; r++) for (let c = 0; c < nCols; c++) {
+    slots.push({ x: marginX + c * cellW, yTop: (pageH - marginTop) - r * cellH, w: cellW - kdp_mm(4), h: cellH - kdp_mm(4) });
+  }
+  return slots;
+}
+const KDP_PAGE_LAYOUTS = { 1:{cols:1,rows:1}, 2:{cols:1,rows:2}, 4:{cols:2,rows:2}, 6:{cols:2,rows:3} };
+const KDP_ANSWER_PAGE_LAYOUTS = { 4:{cols:2,rows:2}, 6:{cols:2,rows:3}, 8:{cols:2,rows:4}, 9:{cols:3,rows:3}, 12:{cols:3,rows:4}, 16:{cols:4,rows:4} };
+
+let kdp_pageHForHeader = 0;
+// See Tables-puzzle.html for the same fix: the header was drawn ABOVE the top-margin
+// line (inside KDP's reserved trim clearance) — this is what "sits exactly on the upper
+// border" was flagging. KDP_HEADER_RESERVE is the band, below that line, now given to it.
+const KDP_HEADER_RESERVE = 16;
+function kdp_drawHeader(page, font, sectionPageIdx, pageW, marginX, marginTop, headerText) {
+  const isRecto = (sectionPageIdx % 2) === 1;
+  const size = 9;
+  const w = font.widthOfTextAtSize(headerText, size);
+  const x = isRecto ? (pageW - marginX - w) : marginX;
+  page.drawText(headerText, { x, y: kdp_pageHForHeader - marginTop - 11, size, font, color: PDFLib.rgb(0.25,0.25,0.25) });
+}
+
+function kdp_cellState(p, key, exists, showAnswers) {
+  if (!exists) return { type:'empty' };
+  const cell = p.cells.get(key);
+  if (!cell) return { type:'placeholder' };
+  if (cell.known !== undefined) return { type:'known', digit: cell.known };
+  if (showAnswers) return { type:'known', digit: p.trueValues.get(key) };
+  if (cell.unknown === 'blank') return { type:'blank' };
+  return { type:'letter', id: cell.id };
+}
+
+function kdp_drawCell(page, font, fontBold, x, yTop, size, state) {
+  if (state.type === 'empty') return;
+  const yBottom = yTop - size;
+  const rgb = PDFLib.rgb;
+  if (state.type === 'known' || state.type === 'placeholder') {
+    const dim = state.type === 'placeholder';
+    page.drawRectangle({ x, y: yBottom, width: size, height: size, borderColor: dim ? rgb(0.85,0.85,0.85) : rgb(0.6,0.6,0.6), borderWidth: 0.5 });
+    const text = String(state.digit !== undefined ? state.digit : '0');
+    const fs = size * 0.5;
+    const w = font.widthOfTextAtSize(text, fs);
+    page.drawText(text, { x: x + (size - w) / 2, y: yBottom + size * 0.24, size: fs, font, color: dim ? rgb(0.75,0.75,0.75) : rgb(0.1,0.1,0.45) });
+  } else if (state.type === 'blank') {
+    page.drawRectangle({ x, y: yBottom, width: size, height: size, borderColor: rgb(0.85,0.6,0.15), borderWidth: 1.3 });
+  } else if (state.type === 'letter') {
+    page.drawRectangle({ x, y: yBottom, width: size, height: size, borderColor: rgb(0.82,0.25,0.24), borderWidth: 1.3 });
+    const text = state.id;
+    const fs = size * 0.46;
+    const w = fontBold.widthOfTextAtSize(text, fs);
+    page.drawText(text, { x: x + (size - w) / 2, y: yBottom + size * 0.24, size: fs, font: fontBold, color: rgb(0.75,0.18,0.17) });
+  }
+}
+
+function kdp_drawSymbol(page, font, text, x, yTop, size) {
+  const fs = size * 0.55;
+  page.drawText(text, { x, y: yTop - size * 0.72, size: fs, font, color: PDFLib.rgb(0.35,0.35,0.35) });
+}
+
+// Small unbordered carry digit, centered above a column — matches the app's .carry-cell style.
+function kdp_drawCarryCell(page, font, x, yTop, colWidth, rowHeight, value) {
+  if (value === undefined || value === null) return;
+  const text = String(value);
+  const fs = rowHeight * 0.55;
+  const w = font.widthOfTextAtSize(text, fs);
+  page.drawText(text, { x: x + (colWidth - w) / 2, y: yTop - rowHeight * 0.68, size: fs, font, color: PDFLib.rgb(0.82,0.55,0.12) });
+}
+
+// Addition: operand rows (with leading '+' on all but the first), rule, result row.
+function kdp_drawAddition(page, font, fontBold, p, x0, yTop, cellSize, showAnswers) {
+  const w = p.width;
+  const symbolW = cellSize * 0.8;
+  let y = yTop;
+  for (let k = 0; k < p.operandCount; k++) {
+    if (k > 0 && k === p.operandCount - 1) kdp_drawSymbol(page, fontBold, '+', x0, y, cellSize);
+    for (let ci = 0; ci < w; ci++) {
+      const place = w - 1 - ci;
+      const exists = place < p.operandLens[k];
+      const state = kdp_cellState(p, `op${k}_${place}`, exists, showAnswers);
+      kdp_drawCell(page, font, fontBold, x0 + symbolW + ci * cellSize, y, cellSize, state);
+    }
+    y -= cellSize;
+  }
+  page.drawLine({ start: { x: x0 + symbolW, y }, end: { x: x0 + symbolW + w * cellSize, y }, thickness: 1.3, color: PDFLib.rgb(0.3,0.3,0.3) });
+  y -= cellSize * 0.12;
+  const rowTop = y;
+  for (let ci = 0; ci < w; ci++) {
+    const place = w - 1 - ci;
+    const state = kdp_cellState(p, `res_${place}`, true, showAnswers);
+    kdp_drawCell(page, font, fontBold, x0 + symbolW + ci * cellSize, rowTop, cellSize, state);
+  }
+  return { width: symbolW + w * cellSize, height: yTop - (rowTop - cellSize) };
+}
+
+// Subtraction: top row, '-' + bottom row, rule, difference row (0 where no cell exists).
+function kdp_drawSubtraction(page, font, fontBold, p, x0, yTop, cellSize, showAnswers) {
+  const w = p.width;
+  const symbolW = cellSize * 0.8;
+  let y = yTop;
+  for (let ci = 0; ci < w; ci++) {
+    const place = w - 1 - ci;
+    kdp_drawCell(page, font, fontBold, x0 + symbolW + ci * cellSize, y, cellSize, kdp_cellState(p, `top_${place}`, true, showAnswers));
+  }
+  y -= cellSize;
+  kdp_drawSymbol(page, fontBold, '-', x0, y, cellSize);
+  for (let ci = 0; ci < w; ci++) {
+    const place = w - 1 - ci;
+    const exists = p.cells.has(`bot_${place}`);
+    kdp_drawCell(page, font, fontBold, x0 + symbolW + ci * cellSize, y, cellSize, exists ? kdp_cellState(p, `bot_${place}`, true, showAnswers) : { type:'empty' });
+  }
+  y -= cellSize;
+  page.drawLine({ start: { x: x0 + symbolW, y }, end: { x: x0 + symbolW + w * cellSize, y }, thickness: 1.3, color: PDFLib.rgb(0.3,0.3,0.3) });
+  y -= cellSize * 0.12;
+  const rowTop = y;
+  for (let ci = 0; ci < w; ci++) {
+    const place = w - 1 - ci;
+    const exists = p.cells.has(`dif_${place}`);
+    const state = exists ? kdp_cellState(p, `dif_${place}`, true, showAnswers) : { type:'known', digit:0 };
+    kdp_drawCell(page, font, fontBold, x0 + symbolW + ci * cellSize, rowTop, cellSize, state);
+  }
+  return { width: symbolW + w * cellSize, height: yTop - (rowTop - cellSize) };
+}
+
+// Short Multiplication: optional carry row, multiplicand row, '×' + multiplier row, rule, product row.
+function kdp_drawShortMultiplication(page, font, fontBold, p, x0, yTop, cellSize, showAnswers) {
+  const w = Math.max(p.mcLen, p.prodLen);
+  const symbolW = cellSize * 0.8;
+  const carryH = cellSize * 0.7;
+  let y = yTop;
+  if (p._showCarries) {
+    for (let ci = 0; ci < w; ci++) {
+      const place = w - 1 - ci;
+      kdp_drawCarryCell(page, font, x0 + symbolW + ci * cellSize, y, cellSize, carryH, p.trueCarries.get(place));
+    }
+    y -= carryH;
+  }
+  for (let ci = 0; ci < w; ci++) {
+    const place = w - 1 - ci;
+    kdp_drawCell(page, font, fontBold, x0 + symbolW + ci * cellSize, y, cellSize, kdp_cellState(p, `mc_${place}`, place < p.mcLen, showAnswers));
+  }
+  y -= cellSize;
+  kdp_drawSymbol(page, fontBold, '×', x0, y, cellSize);
+  for (let ci = 0; ci < w; ci++) {
+    const place = w - 1 - ci;
+    const state = place === 0 ? kdp_cellState(p, 'mult', true, showAnswers) : { type:'empty' };
+    kdp_drawCell(page, font, fontBold, x0 + symbolW + ci * cellSize, y, cellSize, state);
+  }
+  y -= cellSize;
+  page.drawLine({ start:{ x:x0+symbolW, y }, end:{ x:x0+symbolW+w*cellSize, y }, thickness:1.3, color:PDFLib.rgb(0.3,0.3,0.3) });
+  y -= cellSize * 0.12;
+  const rowTop = y;
+  for (let ci = 0; ci < w; ci++) {
+    const place = w - 1 - ci;
+    kdp_drawCell(page, font, fontBold, x0 + symbolW + ci * cellSize, rowTop, cellSize, kdp_cellState(p, `prod_${place}`, place < p.prodLen, showAnswers));
+  }
+  return { width: symbolW + w * cellSize, height: yTop - (rowTop - cellSize) };
+}
+
+// Long Multiplication: multiplicand row, '×' + multiplier row, rule, one partial-product
+// row per multiplier digit (each with its own optional carry row, staircase-indented via
+// gridStart/gridEnd), a rule if there's more than one row, then the final product row.
+function kdp_drawLongMultiplication(page, font, fontBold, p, x0, yTop, cellSize, showAnswers) {
+  const w = Math.max(p.mcLen, p.prodLen);
+  const symbolW = cellSize * 0.8;
+  const carryH = cellSize * 0.7;
+  let y = yTop;
+  for (let ci = 0; ci < w; ci++) {
+    const place = w - 1 - ci;
+    kdp_drawCell(page, font, fontBold, x0 + symbolW + ci * cellSize, y, cellSize, kdp_cellState(p, `mc_${place}`, place < p.mcLen, showAnswers));
+  }
+  y -= cellSize;
+  kdp_drawSymbol(page, fontBold, '×', x0, y, cellSize);
+  for (let ci = 0; ci < w; ci++) {
+    const place = w - 1 - ci;
+    kdp_drawCell(page, font, fontBold, x0 + symbolW + ci * cellSize, y, cellSize, kdp_cellState(p, `mr_${place}`, place < p.mrLen, showAnswers));
+  }
+  y -= cellSize;
+  page.drawLine({ start:{ x:x0+symbolW, y }, end:{ x:x0+symbolW+w*cellSize, y }, thickness:1.3, color:PDFLib.rgb(0.3,0.3,0.3) });
+  y -= cellSize * 0.12;
+  for (const row of p.rows) {
+    if (p._showCarries) {
+      for (let ci = 0; ci < w; ci++) {
+        const place = w - 1 - ci;
+        const localPlace = place - row.gridStart;
+        const c = (place >= row.gridStart) ? p.trueRowCarries[row.r].get(localPlace) : undefined;
+        kdp_drawCarryCell(page, font, x0 + symbolW + ci * cellSize, y, cellSize, carryH, c);
+      }
+      y -= carryH;
+    }
+    for (let ci = 0; ci < w; ci++) {
+      const place = w - 1 - ci;
+      let state;
+      if (place > row.gridEnd) state = { type:'empty' };
+      else if (place >= row.gridStart) state = kdp_cellState(p, `pp${row.r}_${place}`, true, showAnswers);
+      else state = { type:'placeholder', digit:0 };
+      kdp_drawCell(page, font, fontBold, x0 + symbolW + ci * cellSize, y, cellSize, state);
+    }
+    y -= cellSize;
+  }
+  if (p.rows.length > 1) {
+    page.drawLine({ start:{ x:x0+symbolW, y }, end:{ x:x0+symbolW+w*cellSize, y }, thickness:1.3, color:PDFLib.rgb(0.3,0.3,0.3) });
+    y -= cellSize * 0.12;
+  }
+  const rowTop = y;
+  for (let ci = 0; ci < w; ci++) {
+    const place = w - 1 - ci;
+    kdp_drawCell(page, font, fontBold, x0 + symbolW + ci * cellSize, rowTop, cellSize, kdp_cellState(p, `prod_${place}`, place < p.prodLen, showAnswers));
+  }
+  return { width: symbolW + w * cellSize, height: yTop - (rowTop - cellSize) };
+}
+
+// Generic row of digit cells, reversed so ci=0 (leftmost) maps to the highest place value
+// (matches dividend/quotient/divisor/remainder place-value ordering).
+function kdp_drawDigitRow(page, font, fontBold, p, keyFn, len, x, yTop, cellSize, showAnswers, existsFn) {
+  for (let ci = 0; ci < len; ci++) {
+    const place = len - 1 - ci;
+    const exists = existsFn ? existsFn(place) : true;
+    const state = exists ? kdp_cellState(p, keyFn(place), true, showAnswers) : { type:'empty' };
+    kdp_drawCell(page, font, fontBold, x + ci * cellSize, yTop, cellSize, state);
+  }
+}
+// Forward-order row (ci=0 is the first digit generated) — used for decimal expansion digits,
+// which read left-to-right in generation order rather than by place value.
+function kdp_drawDigitRowForward(page, font, fontBold, p, keyFn, len, x, yTop, cellSize, showAnswers) {
+  for (let ci = 0; ci < len; ci++) {
+    kdp_drawCell(page, font, fontBold, x + ci * cellSize, yTop, cellSize, kdp_cellState(p, keyFn(ci), true, showAnswers));
+  }
+}
+
+// Shared by short and long division: divisor label, quotient row, division bracket,
+// dividend row, optional step-remainder row. Returns where the caller should continue
+// drawing an answer line.
+function kdp_drawDivisionCore(page, font, fontBold, p, x0, yTop, cellSize, showAnswers) {
+  const divCellSize = cellSize * 0.78;
+  const gap = cellSize * 0.3;
+  const divLabelW = p.divLen * divCellSize;
+  const bracketX = x0 + divLabelW + gap; // corner of the "bus stop" bracket
+  const padX = cellSize * 0.22; // gap so a masked cell's own border doesn't sit on the bracket line
+  const padY = cellSize * 0.10;
+  const cellsX = bracketX + padX;
+  let y = yTop;
+  kdp_drawDigitRow(page, font, fontBold, p, place => `q_${place}`, p.dvdLen, cellsX, y, cellSize, showAnswers);
+  y -= cellSize;
+  const bracketTopY = y;
+  kdp_drawDigitRow(page, font, fontBold, p, place => `div_${place}`, p.divLen, x0, bracketTopY, divCellSize, showAnswers);
+  const bracketWidth = padX + p.dvdLen * cellSize;
+  page.drawLine({ start:{ x:bracketX, y:bracketTopY }, end:{ x:bracketX + bracketWidth, y:bracketTopY }, thickness:1.6, color:PDFLib.rgb(0.3,0.3,0.3) });
+  page.drawLine({ start:{ x:bracketX, y:bracketTopY }, end:{ x:bracketX, y:bracketTopY - cellSize }, thickness:1.6, color:PDFLib.rgb(0.3,0.3,0.3) });
+  kdp_drawDigitRow(page, font, fontBold, p, place => `dvd_${place}`, p.dvdLen, cellsX, y - padY, cellSize, showAnswers);
+  y -= cellSize + padY;
+  if (p._showStepRemainders) {
+    const carryH = cellSize * 0.7;
+    for (let ci = 0; ci < p.dvdLen; ci++) {
+      const place = p.dvdLen - 1 - ci;
+      const r = p.trueStepRemainders.get(place);
+      kdp_drawCarryCell(page, font, cellsX + ci * cellSize, y, cellSize, carryH, r > 0 ? r : undefined);
+    }
+    y -= carryH;
+  }
+  return { dividendX: cellsX, y, width: divLabelW + gap + padX + p.dvdLen * cellSize };
+}
+
+function kdp_drawShortDivision(page, font, fontBold, p, x0, yTop, cellSize, showAnswers) {
+  const core = kdp_drawDivisionCore(page, font, fontBold, p, x0, yTop, cellSize, showAnswers);
+  let y = core.y;
+  if (p.trueRemainder > 0) {
+    const remLen = String(p.trueRemainder).length;
+    const label = 'remainder: ';
+    const fs = cellSize * 0.42;
+    const rCellSize = cellSize * 0.8;
+    page.drawText(label, { x: x0, y: y - rCellSize*0.72, size: fs, font, color: PDFLib.rgb(0.3,0.3,0.3) });
+    const labelW = font.widthOfTextAtSize(label, fs);
+    kdp_drawDigitRow(page, font, fontBold, p, place => `rem_${place}`, remLen, x0 + labelW, y, rCellSize, showAnswers);
+    y -= rCellSize;
+  }
+  return { width: core.width, height: yTop - y };
+}
+
+function kdp_drawLongDivision(page, font, fontBold, p, x0, yTop, cellSize, showAnswers) {
+  const core = kdp_drawDivisionCore(page, font, fontBold, p, x0, yTop, cellSize, showAnswers);
+  let y = core.y;
+  const fs = cellSize * 0.42;
+  const rCellSize = cellSize * 0.8;
+  if (p.answerFormat === 'remainder') {
+    if (p.trueRemainder > 0) {
+      const remLen = String(p.trueRemainder).length;
+      const label = 'remainder: ';
+      page.drawText(label, { x: x0, y: y - rCellSize*0.72, size: fs, font, color: PDFLib.rgb(0.3,0.3,0.3) });
+      const labelW = font.widthOfTextAtSize(label, fs);
+      kdp_drawDigitRow(page, font, fontBold, p, place => `rem_${place}`, remLen, x0 + labelW, y, rCellSize, showAnswers);
+      y -= rCellSize;
+    } else {
+      page.drawText('exact division — no remainder', { x: x0, y: y - rCellSize*0.72, size: fs, font, color: PDFLib.rgb(0.3,0.3,0.3) });
+      y -= rCellSize;
+    }
+  } else if (p.answerFormat === 'mixed') {
+    const label = 'answer: ';
+    page.drawText(label, { x: x0, y: y - rCellSize*0.72, size: fs, font, color: PDFLib.rgb(0.3,0.3,0.3) });
+    let cx = x0 + font.widthOfTextAtSize(label, fs);
+    kdp_drawDigitRow(page, font, fontBold, p, place => `q_${place}`, p.dvdLen, cx, y, rCellSize, showAnswers);
+    cx += p.dvdLen * rCellSize;
+    if (p.trueRemainder > 0) {
+      const remLen = String(p.trueRemainder).length;
+      cx += cellSize * 0.15;
+      kdp_drawDigitRow(page, font, fontBold, p, place => `rem_${place}`, remLen, cx, y, rCellSize, showAnswers);
+      cx += remLen * rCellSize;
+      page.drawText(' / ', { x: cx, y: y - rCellSize*0.72, size: fs, font, color: PDFLib.rgb(0.3,0.3,0.3) });
+      cx += font.widthOfTextAtSize(' / ', fs);
+      kdp_drawDigitRow(page, font, fontBold, p, place => `div_${place}`, p.divLen, cx, y, rCellSize, showAnswers);
+    } else {
+      page.drawText(' (exact)', { x: cx, y: y - rCellSize*0.72, size: fs, font, color: PDFLib.rgb(0.3,0.3,0.3) });
+    }
+    y -= rCellSize;
+  } else if (p.answerFormat === 'decimal') {
+    const label = 'decimal: 0.';
+    page.drawText(label, { x: x0, y: y - rCellSize*0.72, size: fs, font, color: PDFLib.rgb(0.3,0.3,0.3) });
+    let cx = x0 + font.widthOfTextAtSize(label, fs);
+    const prefixLen = p.decimal.prefixLen;
+    if (prefixLen > 0) {
+      kdp_drawDigitRowForward(page, font, fontBold, p, i => `dec_${i}`, prefixLen, cx, y, rCellSize, showAnswers);
+      cx += prefixLen * rCellSize;
+    }
+    if (!p.decimal.terminates) {
+      const period = p.decimal.period;
+      const total = digitsToShowForCycle(period, 12);
+      const repeats = total / period;
+      for (let r = 0; r < repeats; r++) {
+        kdp_drawDigitRowForward(page, font, fontBold, p, pos => `cyc_${pos}`, period, cx, y, rCellSize, showAnswers);
+        cx += period * rCellSize;
+      }
+      page.drawText('…', { x: cx + cellSize*0.05, y: y - rCellSize*0.72, size: fs, font, color: PDFLib.rgb(0.3,0.3,0.3) });
+    }
+    y -= rCellSize;
+  }
+  return { width: core.width, height: yTop - y };
+}
+
+const KDP_DRAWERS = { add: kdp_drawAddition, sub: kdp_drawSubtraction, shortmul: kdp_drawShortMultiplication, longmul: kdp_drawLongMultiplication, shortdiv: kdp_drawShortDivision, longdiv: kdp_drawLongDivision };
+// Row/column counts per template, used to size cells so a puzzle never overflows its slot.
+function kdp_measure(templateId, model) {
+  if (templateId === 'add') return { rows: model.operandCount + 1, cols: model.width + 0.8 };
+  if (templateId === 'sub') return { rows: 3, cols: model.width + 0.8 };
+  if (templateId === 'shortmul') {
+    const w = Math.max(model.mcLen, model.prodLen);
+    return { rows: 3.25 + (model._showCarries ? 0.7 : 0), cols: w + 0.8 };
+  }
+  if (templateId === 'longmul') {
+    const w = Math.max(model.mcLen, model.prodLen);
+    let rows = 2.15 + (model.rows.length > 1 ? 0.15 : 0) + 1; // mc+mr+rule-gap, extra rule, final product row
+    for (const row of model.rows) rows += 1 + (model._showCarries ? 0.7 : 0);
+    return { rows, cols: w + 0.8 };
+  }
+  if (templateId === 'shortdiv') {
+    const answerCols = model.trueRemainder > 0 ? 6 + String(model.trueRemainder).length : 0;
+    const cols = Math.max(p_cols_div(model), answerCols);
+    const rows = 2 + (model._showStepRemainders ? 0.8 : 0) + (model.trueRemainder > 0 ? 1 : 0.3);
+    return { rows, cols };
+  }
+  if (templateId === 'longdiv') {
+    let answerCols;
+    if (model.answerFormat === 'remainder') {
+      answerCols = model.trueRemainder > 0 ? 6 + String(model.trueRemainder).length : 8; // "exact division — no remainder"
+    } else if (model.answerFormat === 'mixed') {
+      answerCols = 4 + model.dvdLen + (model.trueRemainder > 0 ? (String(model.trueRemainder).length + 2 + model.divLen) : 5);
+    } else { // decimal
+      const extra = model.decimal.terminates ? model.decimal.prefixLen : model.decimal.prefixLen + digitsToShowForCycle(model.decimal.period, 12) + 1;
+      answerCols = 6 + extra;
+    }
+    const cols = Math.max(p_cols_div(model), answerCols);
+    const rows = 2 + (model._showStepRemainders ? 0.8 : 0) + 1;
+    return { rows, cols };
+  }
+  return { rows: 6, cols: 6.8 };
+}
+function p_cols_div(model) { return model.divLen * 0.78 + 0.3 + model.dvdLen + 0.5; }
+
+function kdp_headerFor(templateLabel, levelIdx, isAnswerKey) {
+  return isAnswerKey ? 'Missing Digit - Answer Key' : `Missing Digit - ${templateLabel}`;
+}
+
+async function generateKdpMissingDigitPDF() {
+  if (typeof PDFLib === 'undefined') {
+    alert('pdf-lib.min.js was not found. Place pdf-lib.min.js in the same folder as this file, then try again.');
+    return;
+  }
+  if (!currentTemplate) { alert('Pick a puzzle template first.'); return; }
+  const templateId = currentTemplate.id;
+  if (!KDP_RENDERERS_READY[templateId]) {
+    alert(`The KDP layout for "${currentTemplate.label}" is parked for now (it doesn't fit the n-up page model well) — pick a different template.`);
+    return;
+  }
+  const drawFn = KDP_DRAWERS[templateId];
+  const { PDFDocument, StandardFonts } = PDFLib;
+
+  const startNumber = Math.max(1, +document.getElementById('kdpStartNumber').value || 1);
+  const N = Math.max(1, +document.getElementById('kdpNumPuzzles').value || 8);
+  const perPagePuzzles = +document.getElementById('kdpPerPage').value;
+  const perPageAnswers = +document.getElementById('kdpAnswersPerPage').value;
+  const includeAnswers = document.getElementById('kdpIncludeAnswers').checked;
+  const hideCarries = document.getElementById('kdpHideCarries').checked;
+  const puzzleLayout = KDP_PAGE_LAYOUTS[perPagePuzzles] || { cols:2, rows:2 };
+  const answerLayout = KDP_ANSWER_PAGE_LAYOUTS[perPageAnswers] || { cols:3, rows:4 };
+
+  document.getElementById('freezeOverlayKdp')?.remove();
+  const overlay = document.createElement('div');
+  overlay.id = 'freezeOverlayKdp';
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.5);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.2em;z-index:999;';
+  overlay.textContent = 'Generating PDF…';
+  document.body.appendChild(overlay);
+  await new Promise(r => setTimeout(r, 20));
+
+  try {
+    // Build the numbered plan: one canonical level step at a time (no page mixes two levels),
+    // continuous numbering from startNumber across the whole run.
+    let runningNum = startNumber;
+    const groups = []; // [{ levelIdx (0-based into ramp), items:[{num, p, showCarries, showStepRemainders}] }]
+    let lastStepIdx = null, currentGroup = null;
+    for (let i = 1; i <= N; i++) {
+      const stepIdx = Math.round(((i - 1) / Math.max(1, N - 1)) * 7);
+      if (stepIdx !== lastStepIdx) {
+        currentGroup = { levelIdx: stepIdx, items: [] };
+        groups.push(currentGroup);
+        lastStepIdx = stepIdx;
+      }
+      const gen = genPuzzleAtIndex(templateId, i, N);
+      if (!gen) continue; // skip if a unique-solution puzzle couldn't be found
+      gen.p._showCarries = hideCarries ? false : gen.showCarries;
+      gen.p._showStepRemainders = gen.showStepRemainders;
+      currentGroup.items.push({ num: runningNum, p: gen.p });
+      runningNum++;
+    }
+
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const cellCap = kdp_mm(16);
+    const labelH = kdp_mm(6);
+    let sectionPageIdx = 0;
+
+    // Puzzle pages pack continuously in ramp order (no forced break per difficulty
+    // step) — unlike the discrete-tier apps, here every puzzle can sit at its own
+    // step, so breaking per-level would defeat "N per page".
+    const flatItems = groups.flatMap(g => g.items.map(item => ({ ...item, levelIdx: g.levelIdx })));
+    for (let i = 0; i < flatItems.length; i += perPagePuzzles) {
+      sectionPageIdx++;
+      const page = doc.addPage([KDP_PAGE.w, KDP_PAGE.h]);
+      kdp_pageHForHeader = KDP_PAGE.h;
+      const chunk = flatItems.slice(i, i + perPagePuzzles);
+      kdp_drawHeader(page, font, sectionPageIdx, KDP_PAGE.w, KDP_SIDE_MARGIN, KDP_MARGIN, kdp_headerFor(currentTemplate.label, chunk[0].levelIdx, false));
+      const slots = kdp_computeGridSlots(puzzleLayout.cols, puzzleLayout.rows, KDP_PAGE.w, KDP_PAGE.h, KDP_SIDE_MARGIN, KDP_MARGIN + KDP_HEADER_RESERVE + labelH);
+      for (let s = 0; s < chunk.length; s++) {
+        const { num, p: model } = chunk[s];
+        const slot = slots[s];
+        const meas = kdp_measure(templateId, model);
+        const cellSize = Math.min(cellCap, (slot.h - labelH) / meas.rows, slot.w / meas.cols);
+        // Centre horizontally in the slot instead of drawing flush against slot.x — that's what
+        // was pressing the '+'/'-'/'×' symbols and puzzle numbers right up against the gutter.
+        const x0 = slot.x + (slot.w - meas.cols * cellSize) / 2;
+        page.drawText(`#${num}`, { x: x0, y: slot.yTop - kdp_mm(5), size: 9, font: fontBold, color: PDFLib.rgb(0.2,0.2,0.2) });
+        drawFn(page, font, fontBold, model, x0, slot.yTop - labelH, cellSize, false);
+      }
+    }
+
+    if (includeAnswers) {
+      const allItems = groups.flatMap(g => g.items);
+      for (let i = 0; i < allItems.length; i += perPageAnswers) {
+        sectionPageIdx++;
+        const page = doc.addPage([KDP_PAGE.w, KDP_PAGE.h]);
+        kdp_pageHForHeader = KDP_PAGE.h;
+        kdp_drawHeader(page, font, sectionPageIdx, KDP_PAGE.w, KDP_SIDE_MARGIN, KDP_MARGIN, kdp_headerFor(currentTemplate.label, 0, true));
+        const slots = kdp_computeGridSlots(answerLayout.cols, answerLayout.rows, KDP_PAGE.w, KDP_PAGE.h, KDP_SIDE_MARGIN, KDP_MARGIN + KDP_HEADER_RESERVE + labelH);
+        const chunk = allItems.slice(i, i + perPageAnswers);
+        for (let s = 0; s < chunk.length; s++) {
+          const { num, p: model } = chunk[s];
+          const slot = slots[s];
+          const meas = kdp_measure(templateId, model);
+          const cellSize = Math.min(cellCap, (slot.h - labelH) / meas.rows, slot.w / meas.cols);
+          const x0 = slot.x + (slot.w - meas.cols * cellSize) / 2;
+          page.drawText(`#${num}`, { x: x0, y: slot.yTop - kdp_mm(4), size: 7, font: fontBold, color: PDFLib.rgb(0.2,0.2,0.2) });
+          drawFn(page, font, fontBold, model, x0, slot.yTop - labelH, cellSize, true);
+        }
+      }
+    }
+
+    const bytes = await doc.save();
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const ts = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);
+    a.href = url;
+    a.download = `${currentTemplate.label.replace(/\s+/g,'-')}-KDP-Booklet-${ts}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } finally {
+    document.getElementById('freezeOverlayKdp')?.remove();
+  }
+}
+
+document.getElementById('kdpGenerateBtn').addEventListener('click', generateKdpMissingDigitPDF);
+
+/* =========================================================================
+   WHOLE SECTION EXPORT
+   Runs every template with KDP_RENDERERS_READY === true, in TEMPLATES order,
+   into a single PDF: puzzle numbering runs continuously across all templates,
+   puzzle pages still break per template (each has its own layout/header), and
+   answer pages pack together across template boundaries at the configured
+   answers-per-page rate.
+   ========================================================================= */
+async function generateKdpWholeSectionPDF() {
+  if (typeof PDFLib === 'undefined') {
+    alert('pdf-lib.min.js was not found. Place pdf-lib.min.js in the same folder as this file, then try again.');
+    return;
+  }
+  const { PDFDocument, StandardFonts } = PDFLib;
+
+  const orderedTemplates = TEMPLATES.filter(t => KDP_RENDERERS_READY[t.id]);
+  if (orderedTemplates.length === 0) { alert('No templates are ready yet.'); return; }
+
+  const startNumber = Math.max(1, +document.getElementById('kdpWholeStartNumber').value || 1);
+  const countFor = tplId => {
+    const el = document.getElementById(`kdpWholeCount-${tplId}`);
+    if (!el) return 8;
+    const v = el.value.trim();
+    if (v === '') return 8;
+    const n = +v;
+    return Number.isFinite(n) && n >= 0 ? n : 8;
+  };
+  const perPagePuzzles = +document.getElementById('kdpWholePerPage').value;
+  const perPageAnswers = +document.getElementById('kdpWholeAnswersPerPage').value;
+  const includeAnswers = document.getElementById('kdpWholeIncludeAnswers').checked;
+  const hideCarries = document.getElementById('kdpWholeHideCarries').checked;
+  const puzzleLayout = KDP_PAGE_LAYOUTS[perPagePuzzles] || { cols:2, rows:2 };
+  const answerLayout = KDP_ANSWER_PAGE_LAYOUTS[perPageAnswers] || { cols:3, rows:4 };
+
+  document.getElementById('freezeOverlayKdp')?.remove();
+  const overlay = document.createElement('div');
+  overlay.id = 'freezeOverlayKdp';
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.5);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.2em;z-index:999;';
+  overlay.textContent = 'Generating whole-section PDF…';
+  document.body.appendChild(overlay);
+  await new Promise(r => setTimeout(r, 20));
+
+  try {
+    let runningNum = startNumber;
+    // One flat, ordered list of every puzzle across every template, each item carrying
+    // its own templateId so the answer pages can draw puzzles from different templates
+    // side by side.
+    const allItems = [];
+    const perTemplateItems = new Map(); // templateId -> items (for puzzle-page pass)
+    for (const tpl of orderedTemplates) {
+      const items = [];
+      const N = countFor(tpl.id);
+      for (let i = 1; i <= N; i++) {
+        const gen = genPuzzleAtIndex(tpl.id, i, N);
+        if (!gen) continue;
+        gen.p._showCarries = hideCarries ? false : gen.showCarries;
+        gen.p._showStepRemainders = gen.showStepRemainders;
+        const item = { num: runningNum, p: gen.p, templateId: tpl.id };
+        items.push(item);
+        allItems.push(item);
+        runningNum++;
+      }
+      perTemplateItems.set(tpl.id, items);
+    }
+
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const cellCap = kdp_mm(16);
+    const labelH = kdp_mm(6);
+    let sectionPageIdx = 0;
+
+    // Puzzle pages: still one template per page (each has its own header and layout),
+    // packed continuously within that template (no break at difficulty steps).
+    for (const tpl of orderedTemplates) {
+      const items = perTemplateItems.get(tpl.id);
+      const drawFn = KDP_DRAWERS[tpl.id];
+      for (let i = 0; i < items.length; i += perPagePuzzles) {
+        sectionPageIdx++;
+        const page = doc.addPage([KDP_PAGE.w, KDP_PAGE.h]);
+        kdp_pageHForHeader = KDP_PAGE.h;
+        kdp_drawHeader(page, font, sectionPageIdx, KDP_PAGE.w, KDP_SIDE_MARGIN, KDP_MARGIN, kdp_headerFor(tpl.label, 0, false));
+        const slots = kdp_computeGridSlots(puzzleLayout.cols, puzzleLayout.rows, KDP_PAGE.w, KDP_PAGE.h, KDP_SIDE_MARGIN, KDP_MARGIN + KDP_HEADER_RESERVE + labelH);
+        const chunk = items.slice(i, i + perPagePuzzles);
+        for (let s = 0; s < chunk.length; s++) {
+          const { num, p: model } = chunk[s];
+          const slot = slots[s];
+          const meas = kdp_measure(tpl.id, model);
+          const cellSize = Math.min(cellCap, (slot.h - labelH) / meas.rows, slot.w / meas.cols);
+          const x0 = slot.x + (slot.w - meas.cols * cellSize) / 2;
+          page.drawText(`#${num}`, { x: x0, y: slot.yTop - kdp_mm(5), size: 9, font: fontBold, color: PDFLib.rgb(0.2,0.2,0.2) });
+          drawFn(page, font, fontBold, model, x0, slot.yTop - labelH, cellSize, false);
+        }
+      }
+    }
+
+    // Answer pages: pack continuously across every template's puzzles together.
+    if (includeAnswers) {
+      for (let i = 0; i < allItems.length; i += perPageAnswers) {
+        sectionPageIdx++;
+        const page = doc.addPage([KDP_PAGE.w, KDP_PAGE.h]);
+        kdp_pageHForHeader = KDP_PAGE.h;
+        kdp_drawHeader(page, font, sectionPageIdx, KDP_PAGE.w, KDP_SIDE_MARGIN, KDP_MARGIN, kdp_headerFor('', 0, true));
+        const slots = kdp_computeGridSlots(answerLayout.cols, answerLayout.rows, KDP_PAGE.w, KDP_PAGE.h, KDP_SIDE_MARGIN, KDP_MARGIN + KDP_HEADER_RESERVE + labelH);
+        const chunk = allItems.slice(i, i + perPageAnswers);
+        for (let s = 0; s < chunk.length; s++) {
+          const { num, p: model, templateId } = chunk[s];
+          const slot = slots[s];
+          const drawFn = KDP_DRAWERS[templateId];
+          const meas = kdp_measure(templateId, model);
+          const cellSize = Math.min(cellCap, (slot.h - labelH) / meas.rows, slot.w / meas.cols);
+          const x0 = slot.x + (slot.w - meas.cols * cellSize) / 2;
+          page.drawText(`#${num}`, { x: x0, y: slot.yTop - kdp_mm(4), size: 7, font: fontBold, color: PDFLib.rgb(0.2,0.2,0.2) });
+          drawFn(page, font, fontBold, model, x0, slot.yTop - labelH, cellSize, true);
+        }
+      }
+    }
+
+    const bytes = await doc.save();
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const ts = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);
+    a.href = url;
+    a.download = `Missing-Digit-Whole-Section-${ts}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } finally {
+    document.getElementById('freezeOverlayKdp')?.remove();
+  }
+}
+
+document.getElementById('kdpWholeGenerateBtn').addEventListener('click', generateKdpWholeSectionPDF);
+
+function buildKdpWholeCounts() {
+  const container = document.getElementById('kdpWholeCounts');
+  if (!container) return;
+  const ready = TEMPLATES.filter(t => KDP_RENDERERS_READY[t.id]);
+  container.innerHTML = ready.map(t => `
+    <label style="display:flex; flex-direction:column; gap:2px; font-size:0.85em;">
+      ${t.label}
+      <input type="number" id="kdpWholeCount-${t.id}" value="8" min="1" max="40" style="width:4.5em;">
+    </label>
+  `).join('');
+}
+buildKdpWholeCounts();
+</script>
+</body>
+</html>

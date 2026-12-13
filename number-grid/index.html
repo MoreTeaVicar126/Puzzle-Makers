@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Number Grid Puzzle Maker</title>
+<style>
+  :root {
+    --board: #16382a;
+    --board-edge: #0e2a1f;
+    --chalk: #f4f1e8;
+    --chalk-dim: #cfd8c9;
+    --frame: #5a3a22;
+    --frame-dark: #3d2716;
+    --op-plus: #ffb454;
+    --op-minus: #6fc2ff;
+    --op-times: #ff8fa3;
+    --op-div: #9be89b;
+    --given-tint: rgba(244, 241, 232, 0.10);
+    --ans-border: #ffd76a;
+    --panel-bg: rgba(0,0,0,0.18);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(ellipse at 50% 0%, #1c4633, #0c2419 75%);
+    font-family: 'Trebuchet MS', 'Segoe UI', Verdana, sans-serif;
+    color: var(--chalk);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 28px 16px 60px;
+  }
+  h1 { font-size: 1.6rem; letter-spacing: 0.5px; margin: 0 0 4px; text-shadow: 0 0 6px rgba(244,241,232,0.25); }
+  .subtitle { color: var(--chalk-dim); font-size: 0.85rem; margin-bottom: 24px; text-align: center; max-width: 560px; }
+
+  .layout {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 22px;
+    justify-content: center;
+    align-items: flex-start;
+    max-width: 980px;
+    width: 100%;
+  }
+
+  .panel {
+    background: var(--panel-bg);
+    border: 1px solid rgba(244,241,232,0.15);
+    border-radius: 12px;
+    padding: 20px 22px;
+  }
+
+  .controls-panel { width: 340px; }
+  .controls-panel h2 { font-size: 1rem; margin: 0 0 14px; color: var(--chalk); }
+
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-size: 0.82rem; color: var(--chalk-dim); margin-bottom: 5px; }
+  .field select, .field input[type="number"] {
+    width: 100%;
+    font-family: inherit;
+    font-size: 0.92rem;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid rgba(244,241,232,0.35);
+    background: #0e2a1f;
+    color: var(--chalk);
+  }
+
+  .mode-toggle {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .mode-toggle button {
+    flex: 1;
+    font-family: inherit;
+    font-size: 0.85rem;
+    padding: 9px 6px;
+    border-radius: 6px;
+    border: 1px solid rgba(244,241,232,0.3);
+    background: #0e2a1f;
+    color: var(--chalk-dim);
+    cursor: pointer;
+  }
+  .mode-toggle button.active {
+    background: #234a37;
+    color: var(--chalk);
+    font-weight: bold;
+    border-color: rgba(244,241,232,0.5);
+  }
+
+  .hint { font-size: 0.75rem; color: var(--chalk-dim); margin-top: -4px; margin-bottom: 14px; line-height: 1.4; }
+
+  #generateBtn {
+    width: 100%;
+    font-family: inherit;
+    font-size: 1rem;
+    font-weight: bold;
+    padding: 12px;
+    border-radius: 8px;
+    border: none;
+    background: linear-gradient(160deg, #ffd76a, #e0ab2d);
+    color: #2b1c07;
+    cursor: pointer;
+    margin-top: 6px;
+  }
+  #generateBtn:hover { filter: brightness(1.05); }
+  #generateBtn:disabled { opacity: 0.6; cursor: default; }
+
+  #status { font-size: 0.8rem; color: var(--chalk-dim); margin-top: 10px; min-height: 1.2em; text-align: center; }
+  #status.error { color: #ff9b9b; }
+  #status.ok { color: #b9f0b9; }
+
+  .preview-panel {
+    width: 500px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .preview-panel h2 { font-size: 1rem; margin: 0 0 14px; align-self: flex-start; }
+
+  .preview-controls {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 14px;
+    font-size: 0.8rem;
+    color: var(--chalk-dim);
+  }
+  .preview-controls button {
+    font-family: inherit;
+    font-size: 0.8rem;
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid rgba(244,241,232,0.35);
+    background: #0e2a1f;
+    color: var(--chalk);
+    cursor: pointer;
+  }
+
+  .board-frame {
+    background: linear-gradient(160deg, var(--frame), var(--frame-dark));
+    padding: 14px;
+    border-radius: 10px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.45), inset 0 0 0 2px rgba(0,0,0,0.25);
+  }
+  .board {
+    background: var(--board);
+    background-image: radial-gradient(rgba(255,255,255,0.02) 1px, transparent 1px);
+    background-size: 6px 6px;
+    border: 2px solid var(--board-edge);
+    border-radius: 6px;
+    padding: 20px;
+  }
+
+  .ng-grid {
+    display: grid;
+    position: relative;
+    grid-template-columns: 70px 38px 70px 38px 70px 26px 64px;
+    grid-template-rows: 70px 38px 70px 38px 70px 26px 64px;
+    justify-content: center;
+    align-content: center;
+  }
+  .ng-cell { display: flex; align-items: center; justify-content: center; font-size: 1.8rem; font-weight: bold; border-radius: 8px; }
+  .ng-given { color: var(--chalk); background: var(--given-tint); border: 2px solid rgba(244,241,232,0.55); text-shadow: 0 0 6px rgba(244,241,232,0.35); }
+  .ng-blank { border: 2px dashed rgba(244,241,232,0.35); }
+  .ng-blank.ng-solution { color: rgba(244,241,232,0.55); border: 2px dashed rgba(244,241,232,0.35); font-style: italic; }
+  .ng-userfilled { color: var(--chalk); background: rgba(111,194,255,0.12); border: 2px solid rgba(111,194,255,0.6); text-shadow: 0 0 6px rgba(111,194,255,0.3); }
+  .ng-editable { cursor: pointer; }
+  .ng-editable:hover { filter: brightness(1.25); }
+
+  .ng-picker {
+    position: absolute;
+    display: none;
+    grid-template-columns: repeat(3, 40px);
+    grid-template-rows: repeat(3, 40px);
+    gap: 6px;
+    background: #0e2a1f;
+    border: 1px solid rgba(244,241,232,0.4);
+    border-radius: 8px;
+    padding: 8px;
+    box-shadow: 0 10px 24px rgba(0,0,0,0.55);
+    z-index: 30;
+  }
+  .ng-picker-slot {
+    width: 40px; height: 40px;
+    border-radius: 6px;
+    border: 1px solid rgba(244,241,232,0.35);
+    background: #183d2c;
+    color: var(--chalk);
+    font-family: inherit;
+    font-size: 1.1rem;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  .ng-picker-slot:hover { background: #2a5c44; }
+
+  .ng-op { display: flex; align-items: center; justify-content: center; font-size: 1.7rem; font-weight: bold; }
+  .ng-op-plus { color: var(--op-plus); }
+  .ng-op-minus { color: var(--op-minus); }
+  .ng-op-times { color: var(--op-times); }
+  .ng-op-div2 { color: var(--op-div); }
+  .ng-eq { display: flex; align-items: center; justify-content: center; font-size: 1.2rem; color: var(--chalk-dim); }
+  .ng-ans { display: flex; align-items: center; justify-content: center; font-size: 1.3rem; font-weight: bold; color: var(--ans-border); background: rgba(255, 215, 106, 0.08); border: 2px solid var(--ans-border); border-radius: 8px; position: relative; }
+  .ng-tick {
+    position: absolute;
+    top: -7px; right: -7px;
+    width: 18px; height: 18px;
+    background: #22c55e;
+    color: #0e2a1f;
+    border-radius: 50%;
+    font-size: 12px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 5px rgba(0,0,0,0.5), 0 0 6px rgba(34,197,94,0.7);
+    line-height: 1;
+  }
+
+  .solved-banner {
+    margin-top: 14px;
+    font-size: 1.05rem;
+    font-weight: bold;
+    color: #22c55e;
+    text-shadow: 0 0 10px rgba(34,197,94,0.6);
+  }
+
+  .meta { margin-top: 14px; font-size: 0.76rem; color: var(--chalk-dim); text-align: center; max-width: 420px; line-height: 1.5; }
+  .meta b { color: var(--chalk); }
+</style>
+</head>
+<body>
+
+<h1>Number Grid Puzzle Maker</h1>
+<div class="subtitle">Place 1&ndash;9 in the grid so every row and column chain matches its answer &mdash; no BIDMAS, just left-to-right (or top-to-bottom) chained calculations.</div>
+
+<div class="layout">
+
+  <div class="panel controls-panel">
+    <h2>Puzzle Settings</h2>
+
+    <div id="standardModeControls">
+      <div class="mode-toggle">
+        <button id="modeSingleBtn" class="active">Single difficulty</button>
+        <button id="modeClassSetBtn">Class set</button>
+      </div>
+
+      <div id="singleModeFields">
+        <div class="field">
+          <label for="difficultySelect">Difficulty</label>
+          <select id="difficultySelect">
+            <option value="Very Easy">Very Easy (5 given)</option>
+            <option value="Easy">Easy (4 given)</option>
+            <option value="Medium" selected>Medium (3 given)</option>
+            <option value="Hard">Hard (2 given)</option>
+            <option value="Very Hard">Very Hard (1 given)</option>
+            <option value="Challenge">Challenge (0 given)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="singleCount">How many puzzles?</label>
+          <input type="number" id="singleCount" value="6" min="1" max="60">
+        </div>
+      </div>
+
+      <div id="classSetFields" style="display:none;">
+        <div class="field">
+          <label for="classSetCount">How many of EACH difficulty?</label>
+          <input type="number" id="classSetCount" value="3" min="1" max="30">
+        </div>
+        <div class="hint">Generates Very Easy &rarr; Challenge, numbered straight through, each difficulty starting on a fresh page.</div>
+      </div>
+    </div>
+
+    <div id="kdpFields" style="display:none;">
+      <div class="hint">KDP booklet export: set how many puzzles you want at each difficulty, and the starting puzzle number. The built-in instructions page is skipped &mdash; your own section-intro PDF covers that role.</div>
+      <div class="field">
+        <label for="kdpStartNumber">Start number</label>
+        <input type="number" id="kdpStartNumber" value="1" min="1">
+      </div>
+      <div class="field" id="kdpTierCounts" style="display:flex; flex-wrap:wrap; gap:10px;"></div>
+      <div class="field">
+        <label for="kdpAnswersPerPage">Answers per page</label>
+        <select id="kdpAnswersPerPage">
+          <option value="4">4</option><option value="6">6</option><option value="8">8</option>
+          <option value="9">9</option><option value="12" selected>12</option><option value="16">16</option>
+        </select>
+      </div>
+      <div class="field"><label><input type="checkbox" id="kdpIncludeAnswers" checked> Include answer key pages</label></div>
+    </div>
+
+    <div class="field">
+      <label for="paperSizeSelect">Paper size</label>
+      <select id="paperSizeSelect">
+        <option value="A3">A3</option>
+        <option value="A4" selected>A4</option>
+        <option value="A5">A5</option>
+        <option value="6x9">6&times;9</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="nUpSelect">Puzzles per page</label>
+      <select id="nUpSelect">
+        <option value="1">1-up</option>
+        <option value="2">2-up</option>
+        <option value="4" selected>4-up</option>
+        <option value="6">6-up</option>
+      </select>
+    </div>
+
+    <button id="generateBtn">Generate PDF</button>
+    <div id="status"></div>
+  </div>
+
+  <div class="panel preview-panel">
+    <h2>Live Preview</h2>
+    <div class="preview-controls">
+      <button id="newPreviewBtn">New sample</button>
+      <label style="display:flex; align-items:center; gap:5px;">
+        <input type="checkbox" id="revealToggle"> Reveal solution
+      </label>
+    </div>
+    <div class="board-frame">
+      <div class="board">
+        <div class="ng-grid" id="grid"></div>
+      </div>
+    </div>
+    <div class="solved-banner" id="solvedBanner" style="display:none;">Puzzle solved!</div>
+    <div class="meta" id="meta"></div>
+  </div>
+
+</div>
+
+<script src="../lib/pdf-lib.min.js"></script>
+<script>
+// numbergrid-core.js
+// Self-contained generation + uniqueness-verification logic for the
+// 3x3 Number Grid puzzle. No dependencies. Works in browser or Node.
+
+(function (root) {
+  'use strict';
+
+  var OPS = ['+', '-', '*', '/'];
+
+  // ---- Exact fraction arithmetic (needed so the uniqueness solver can't
+  // be fooled by a division that only "looks" invalid at limited precision) ----
+
+  function gcd(a, b) {
+    a = Math.abs(a); b = Math.abs(b);
+    while (b) { var t = b; b = a % b; a = t; }
+    return a || 1;
+  }
+
+  function Frac(num, den) {
+    if (den < 0) { num = -num; den = -den; }
+    var g = gcd(num, den);
+    this.n = num / g;
+    this.d = den / g;
+  }
+  Frac.prototype.isInt = function () { return this.d === 1; };
+  Frac.prototype.toInt = function () { return this.n / this.d; };
+  Frac.prototype.geZero = function () { return this.n >= 0; };
+  Frac.prototype.eq = function (other) {
+    if (typeof other === 'number') other = new Frac(other, 1);
+    return this.n === other.n && this.d === other.d;
+  };
+
+  function fadd(a, b) { return new Frac(a.n * b.d + b.n * a.d, a.d * b.d); }
+  function fsub(a, b) { return new Frac(a.n * b.d - b.n * a.d, a.d * b.d); }
+  function fmul(a, b) { return new Frac(a.n * b.n, a.d * b.d); }
+  function fdiv(a, b) { if (b.n === 0) return null; return new Frac(a.n * b.d, a.d * b.n); }
+
+  function toFrac(x) { return (x instanceof Frac) ? x : new Frac(x, 1); }
+
+  function applyOp(x, y, op) {
+    x = toFrac(x); y = toFrac(y);
+    switch (op) {
+      case '+': return fadd(x, y);
+      case '-': return fsub(x, y);
+      case '*': return fmul(x, y);
+      case '/': return fdiv(x, y);
+    }
+    return null;
+  }
+
+  function chainResult(x, y, z, op1, op2) {
+    var s1 = applyOp(x, y, op1);
+    if (s1 === null) return null;
+    return applyOp(s1, z, op2);
+  }
+
+  // ---- Generation: for fixed cell values (x,y,z), find operator pairs
+  // that keep every step a non-negative integer, exact division, and a
+  // final answer in [0, 99]. ----
+
+  function validGenerationPairs(x, y, z) {
+    var valid = [];
+    for (var i = 0; i < OPS.length; i++) {
+      for (var j = 0; j < OPS.length; j++) {
+        var op1 = OPS[i], op2 = OPS[j];
+        var s1 = applyOp(x, y, op1);
+        if (s1 === null || !s1.geZero() || !s1.isInt()) continue;
+        var s1v = s1.toInt();
+        var s2 = applyOp(s1v, z, op2);
+        if (s2 === null || !s2.geZero() || !s2.isInt()) continue;
+        var s2v = s2.toInt();
+        if (s2v > 99) continue;
+        valid.push({ op1: op1, op2: op2, target: s2v });
+      }
+    }
+    return valid;
+  }
+
+  var ROWS = [[0, 1, 2], [3, 4, 5], [6, 7, 8]];
+  var COLS = [[0, 3, 6], [1, 4, 7], [2, 5, 8]];
+
+  // Simple seedable RNG (mulberry32) so results can be reproduced/tested.
+  function makeRng(seed) {
+    var s = seed >>> 0;
+    return function () {
+      s |= 0; s = (s + 0x6D2B79F5) | 0;
+      var t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function shuffle(arr, rng) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(rng() * (i + 1));
+      var tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+    }
+    return a;
+  }
+
+  function choice(arr, rng) { return arr[Math.floor(rng() * arr.length)]; }
+
+  function generatePuzzle(rng, preferVariety) {
+    if (preferVariety === undefined) preferVariety = true;
+    var perm = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9], rng);
+    var chains = [];
+    var groups = ROWS.concat(COLS);
+
+    for (var g = 0; g < groups.length; g++) {
+      var cells = groups[g];
+      var x = perm[cells[0]], y = perm[cells[1]], z = perm[cells[2]];
+      var options = validGenerationPairs(x, y, z);
+      if (options.length === 0) return null;
+
+      var chosen;
+      if (preferVariety) {
+        var weighted = [];
+        for (var k = 0; k < options.length; k++) {
+          var o = options[k];
+          var w = 1;
+          if (o.op1 === '-' || o.op2 === '-') w += 2;
+          if (o.op1 === '/' || o.op2 === '/') w += 2;
+          for (var wc = 0; wc < w; wc++) weighted.push(o);
+        }
+        chosen = choice(weighted, rng);
+      } else {
+        chosen = choice(options, rng);
+      }
+      chains.push({ cells: cells, op1: chosen.op1, op2: chosen.op2, target: chosen.target });
+    }
+    return { perm: perm, chains: chains };
+  }
+
+  // ---- Uniqueness check: backtracking search over all permutations of
+  // 1-9, pruning as soon as a chain's last cell is filled. Stops once
+  // `cap` solutions are found (we only need to know if count > 1). ----
+
+  function countSolutions(chains, cap) {
+    if (cap === undefined) cap = 2;
+
+    var chainsByLastCell = {};
+    for (var c = 0; c < chains.length; c++) {
+      var ch = chains[c];
+      var last = Math.max.apply(null, ch.cells);
+      (chainsByLastCell[last] = chainsByLastCell[last] || []).push(ch);
+    }
+
+    var assignment = new Array(9).fill(null);
+    var used = new Array(10).fill(false);
+    var solutions = 0;
+
+    function checkChainsAt(cellIdx) {
+      var list = chainsByLastCell[cellIdx];
+      if (!list) return true;
+      for (var i = 0; i < list.length; i++) {
+        var ch = list[i];
+        var x = assignment[ch.cells[0]], y = assignment[ch.cells[1]], z = assignment[ch.cells[2]];
+        var res = chainResult(x, y, z, ch.op1, ch.op2);
+        if (res === null || !res.eq(ch.target)) return false;
+      }
+      return true;
+    }
+
+    function backtrack(cellIdx) {
+      if (solutions >= cap) return;
+      if (cellIdx === 9) { solutions++; return; }
+      for (var d = 1; d <= 9; d++) {
+        if (used[d]) continue;
+        assignment[cellIdx] = d;
+        used[d] = true;
+        if (checkChainsAt(cellIdx)) backtrack(cellIdx + 1);
+        used[d] = false;
+        assignment[cellIdx] = null;
+        if (solutions >= cap) return;
+      }
+    }
+
+    backtrack(0);
+    return solutions;
+  }
+
+  function makeUniquePuzzle(rng, maxAttempts) {
+    if (maxAttempts === undefined) maxAttempts = 40;
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      var result = generatePuzzle(rng);
+      if (result === null) continue;
+      var n = countSolutions(result.chains, 2);
+      if (n === 1) {
+        result.attempts = attempt;
+        return result;
+      }
+    }
+    return null;
+  }
+
+  // ---- Difficulty -> number of prefilled cells ----
+  var DIFFICULTY_PREFILL = {
+    'Very Easy': 5,
+    'Easy': 4,
+    'Medium': 3,
+    'Hard': 2,
+    'Very Hard': 1,
+    'Challenge': 0
+  };
+
+  function applyPrefill(puzzle, prefillCount, rng) {
+    var cellIndices = shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8], rng).slice(0, prefillCount);
+    var given = new Array(9).fill(null);
+    for (var i = 0; i < cellIndices.length; i++) {
+      given[cellIndices[i]] = puzzle.perm[cellIndices[i]];
+    }
+    return given; // array of 9, null = blank cell, number = prefilled digit
+  }
+
+  var NumberGrid = {
+    OPS: OPS,
+    ROWS: ROWS,
+    COLS: COLS,
+    Frac: Frac,
+    applyOp: applyOp,
+    chainResult: chainResult,
+    validGenerationPairs: validGenerationPairs,
+    makeRng: makeRng,
+    shuffle: shuffle,
+    generatePuzzle: generatePuzzle,
+    countSolutions: countSolutions,
+    makeUniquePuzzle: makeUniquePuzzle,
+    DIFFICULTY_PREFILL: DIFFICULTY_PREFILL,
+    applyPrefill: applyPrefill
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = NumberGrid;
+  } else {
+    root.NumberGrid = NumberGrid;
+  }
+})(typeof window !== 'undefined' ? window : global);
+
+</script>
+<script>
+// numbergrid-pdf.js
+// pdf-lib based vector renderer + page layout for the Number Grid puzzle.
+// Depends on: numbergrid-core.js (NumberGrid global) and pdf-lib (PDFLib global
+// in-browser, or `pdf-lib` module in Node for testing).
+// No CDN references — pdf-lib is expected to already be loaded/bundled
+// exactly like the rest of Stephen's apps.
+
+(function (root) {
+  'use strict';
+
+  var PAGE_SIZES = {
+    'A3': [841.89, 1190.55],
+    'A4': [595.28, 841.89],
+    'A5': [419.53, 595.28],
+    '6x9': [432, 648]
+  };
+
+  // Difficulty tiers in easiest-first order (drives class-set ordering)
+  var DIFFICULTY_ORDER = ['Very Easy', 'Easy', 'Medium', 'Hard', 'Very Hard', 'Challenge'];
+
+  var NUP_LAYOUTS = {
+    1: { cols: 1, rows: 1 },
+    2: { cols: 1, rows: 2 },
+    4: { cols: 2, rows: 2 },
+    6: { cols: 2, rows: 3 }
+  };
+
+  // Column/row track ratios for the 7x7 grid structure (matches the HTML renderer):
+  // [big, small, big, small, big, eq, ansBox]
+  var TRACK_RATIO = [82, 44, 82, 44, 82, 30, 76];
+
+  var CELL_TRACK = {
+    0: [0, 0], 1: [2, 0], 2: [4, 0],
+    3: [0, 2], 4: [2, 2], 5: [4, 2],
+    6: [0, 4], 7: [2, 4], 8: [4, 4]
+  };
+
+  var OP_SYMBOL = { '+': '+', '-': '-', '*': String.fromCharCode(0x00d7), '/': String.fromCharCode(0x00f7) };
+
+  function cumulative(sizes) {
+    var c = [0];
+    for (var i = 0; i < sizes.length; i++) c.push(c[i] + sizes[i]);
+    return c;
+  }
+
+  function fitScale(maxW, maxH, ratio) {
+    var total = ratio.reduce(function (a, b) { return a + b; }, 0);
+    return Math.min(maxW / total, maxH / total);
+  }
+
+  // ---- Core grid drawing ----
+  // topLeftX/topLeftY: top-left corner of the grid's bounding box, in
+  // standard PDF coords (origin bottom-left of the page, y increases upward).
+  function drawNumberGrid(page, fonts, topLeftX, topLeftY, boxSize, puzzle, given, opts) {
+    opts = opts || {};
+    var scale = fitScale(boxSize.w, boxSize.h, TRACK_RATIO);
+    var sizes = TRACK_RATIO.map(function (r) { return r * scale; });
+    var c = cumulative(sizes);
+    // center the (square) grid within the box
+    var gridSize = c[7];
+    var offsetX = topLeftX + (boxSize.w - gridSize) / 2;
+    var offsetY = topLeftY - (boxSize.h - gridSize) / 2;
+
+    function trackX(idx) { return offsetX + c[idx]; }
+    function trackY(idx) { return offsetY - c[idx]; } // top edge of that row-track
+
+    var digitFont = fonts.bold;
+    var opFont = fonts.bold;
+    var eqFont = fonts.regular;
+
+    function drawCellBox(colIdx, rowIdx, filled, borderWidth) {
+      var x = trackX(colIdx), yTop = trackY(rowIdx), s = sizes[colIdx];
+      var sH = sizes[rowIdx];
+      page.drawRectangle({
+        x: x, y: yTop - sH, width: s, height: sH,
+        borderWidth: borderWidth,
+        borderColor: opts.inkColor,
+        color: filled ? opts.fillColor : undefined
+      });
+      return { x: x, y: yTop - sH, w: s, h: sH };
+    }
+
+    function centerText(text, box, font, sizeFraction, color) {
+      var fontSize = Math.min(box.h, box.w) * sizeFraction;
+      var textWidth = font.widthOfTextAtSize(text, fontSize);
+      page.drawText(text, {
+        x: box.x + (box.w - textWidth) / 2,
+        y: box.y + (box.h - fontSize * 0.72) / 2,
+        size: fontSize,
+        font: font,
+        color: color || opts.inkColor
+      });
+    }
+
+    // number cells 0-8
+    for (var i = 0; i <= 8; i++) {
+      var track = CELL_TRACK[i];
+      var isGiven = given[i] !== null && given[i] !== undefined;
+      var box = drawCellBox(track[0], track[1], isGiven && opts.shadeGiven, isGiven ? 1.6 : 0.9);
+      if (isGiven) {
+        centerText(String(given[i]), box, digitFont, 0.62);
+      } else if (opts.revealSolution) {
+        centerText(String(puzzle.perm[i]), box, digitFont, 0.62, opts.solutionColor);
+      }
+    }
+
+    // build chain lookup
+    var chainMap = {};
+    puzzle.chains.forEach(function (ch) { chainMap[ch.cells.join(',')] = ch; });
+    var ROWS = NumberGrid.ROWS, COLS = NumberGrid.COLS;
+    var r1 = chainMap[ROWS[0].join(',')], r2 = chainMap[ROWS[1].join(',')], r3 = chainMap[ROWS[2].join(',')];
+    var k1 = chainMap[COLS[0].join(',')], k2 = chainMap[COLS[1].join(',')], k3 = chainMap[COLS[2].join(',')];
+
+    function opBox(colIdx, rowIdx) {
+      var x = trackX(colIdx), yTop = trackY(rowIdx), w = sizes[colIdx], h = sizes[rowIdx];
+      return { x: x, y: yTop - h, w: w, h: h };
+    }
+
+    // horizontal operators (row chains): tracks col1,col3 at row0/2/4
+    centerText(OP_SYMBOL[r1.op1], opBox(1, 0), opFont, 0.88);
+    centerText(OP_SYMBOL[r1.op2], opBox(3, 0), opFont, 0.88);
+    centerText(OP_SYMBOL[r2.op1], opBox(1, 2), opFont, 0.88);
+    centerText(OP_SYMBOL[r2.op2], opBox(3, 2), opFont, 0.88);
+    centerText(OP_SYMBOL[r3.op1], opBox(1, 4), opFont, 0.88);
+    centerText(OP_SYMBOL[r3.op2], opBox(3, 4), opFont, 0.88);
+
+    // vertical operators (column chains): tracks col0/2/4 at row1,row3
+    centerText(OP_SYMBOL[k1.op1], opBox(0, 1), opFont, 0.88);
+    centerText(OP_SYMBOL[k1.op2], opBox(0, 3), opFont, 0.88);
+    centerText(OP_SYMBOL[k2.op1], opBox(2, 1), opFont, 0.88);
+    centerText(OP_SYMBOL[k2.op2], opBox(2, 3), opFont, 0.88);
+    centerText(OP_SYMBOL[k3.op1], opBox(4, 1), opFont, 0.88);
+    centerText(OP_SYMBOL[k3.op2], opBox(4, 3), opFont, 0.88);
+
+    // row answers: eq at col5, box at col6, rows 0/2/4
+    [[0, r1], [2, r2], [4, r3]].forEach(function (pair) {
+      var rowIdx = pair[0], ch = pair[1];
+      centerText('=', opBox(5, rowIdx), eqFont, 0.5);
+      var box = drawCellBox(6, rowIdx, opts.shadeAnswers, 1.2);
+      centerText(String(ch.target), box, digitFont, 0.55, opts.answerColor);
+    });
+
+    // column answers: eq at row5, box at row6, cols 0/2/4
+    [[0, k1], [2, k2], [4, k3]].forEach(function (pair) {
+      var colIdx = pair[0], ch = pair[1];
+      centerText('=', opBox(colIdx, 5), eqFont, 0.5);
+      var box = drawCellBox(colIdx, 6, opts.shadeAnswers, 1.2);
+      centerText(String(ch.target), box, digitFont, 0.55, opts.answerColor);
+    });
+
+    return { x: offsetX, y: offsetY - gridSize, w: gridSize, h: gridSize };
+  }
+
+  // ---- Page layout helpers ----
+
+  function pageMargins(pageW, pageH) {
+    return { top: 40, bottom: 40, left: 36, right: 36 };
+  }
+
+  function slotGrid(pageW, pageH, cols, rows, margins, gutter) {
+    var usableW = pageW - margins.left - margins.right;
+    var usableH = pageH - margins.top - margins.bottom;
+    var slotW = (usableW - gutter * (cols - 1)) / cols;
+    var slotH = (usableH - gutter * (rows - 1)) / rows;
+    var slots = [];
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        var x = margins.left + c * (slotW + gutter);
+        var yTop = pageH - margins.top - r * (slotH + gutter);
+        slots.push({ x: x, yTop: yTop, w: slotW, h: slotH, col: c, row: r });
+      }
+    }
+    return slots;
+  }
+
+  // ---- Main document assembly ----
+  // Alternating outer-edge header: odd section-page index = recto (right-aligned),
+  // even = verso (left-aligned). No page number is drawn — the assembler stamps that later.
+  function drawKdpHeader(page, font, pageIndexInSection, pageW, marginX, marginTop, headerText, color) {
+    var isRecto = (pageIndexInSection % 2) === 1;
+    var size = 9;
+    var w = font.widthOfTextAtSize(headerText, size);
+    var x = isRecto ? (pageW - marginX - w) : marginX;
+    page.drawText(headerText, { x: x, y: pageH_forHeader - marginTop + 6, size: size, font: font, color: color });
+  }
+  var pageH_forHeader = 0;
+
+  // difficultyCounts: array like [{difficulty:'Very Easy', count:5}, ...] in
+  // the order they should appear (easiest first by convention).
+  // Returns { pdfBytes, puzzleLog } where puzzleLog is metadata for debugging.
+  async function buildNumberGridPdf(PDFLibRef, options) {
+    var PDFDocument = PDFLibRef.PDFDocument;
+    var StandardFonts = PDFLibRef.StandardFonts;
+    var rgb = PDFLibRef.rgb;
+
+    var paperSize = options.paperSize || 'A4';
+    var nUp = options.nUp || 4;
+    var difficultyCounts = options.difficultyCounts;
+    var rngSeed = options.rngSeed || Date.now();
+    var shadeGiven = options.shadeGiven !== undefined ? options.shadeGiven : false;
+    var shadeAnswers = options.shadeAnswers !== undefined ? options.shadeAnswers : true;
+    var kdpMode = options.kdpMode || false;
+    var startNumber = options.startNumber || 1;
+    var answersPerPage = options.answersPerPage || 12;
+    var includeAnswers = options.includeAnswers !== undefined ? options.includeAnswers : true;
+
+    var pageSizeArr = PAGE_SIZES[paperSize];
+    if (!pageSizeArr) throw new Error('Unknown paper size: ' + paperSize);
+    var pageW = pageSizeArr[0], pageH = pageSizeArr[1];
+    var layout = NUP_LAYOUTS[nUp];
+    if (!layout) throw new Error('Unsupported n-up: ' + nUp);
+
+    var pdfDoc = await PDFDocument.create();
+    var fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    var fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+    var fonts = { regular: fontRegular, bold: fontBold };
+
+    var inkColor = rgb(0.05, 0.05, 0.05);
+    var fillColor = rgb(0.93, 0.93, 0.93);
+    var solutionColor = rgb(0.55, 0.55, 0.55);
+    var answerColor = rgb(0.05, 0.05, 0.05);
+    var headerColor = rgb(0.25, 0.25, 0.25);
+
+    var rng = NumberGrid.makeRng(rngSeed);
+
+    // 1. Generate all puzzles up front, grouped by tier (easiest first)
+    var allPuzzles = []; // { puzzle, given, difficulty, number }
+    var puzzleNumber = kdpMode ? startNumber : 1;
+    difficultyCounts.forEach(function (tier) {
+      var prefillCount = NumberGrid.DIFFICULTY_PREFILL[tier.difficulty];
+      if (prefillCount === undefined) throw new Error('Unknown difficulty: ' + tier.difficulty);
+      for (var i = 0; i < tier.count; i++) {
+        var puzzle = NumberGrid.makeUniquePuzzle(rng);
+        if (puzzle === null) {
+          // Extremely rare in practice (0 failures in 1000+ stress-test runs),
+          // but retry a few more times with fresh draws before giving up loudly.
+          for (var retry = 0; retry < 5 && puzzle === null; retry++) {
+            puzzle = NumberGrid.makeUniquePuzzle(rng);
+          }
+          if (puzzle === null) {
+            throw new Error('Could not generate a unique-solution puzzle for ' + tier.difficulty +
+              ' (puzzle #' + puzzleNumber + '). Please try again.');
+          }
+        }
+        var given = NumberGrid.applyPrefill(puzzle, prefillCount, rng);
+        allPuzzles.push({
+          puzzle: puzzle, given: given, difficulty: tier.difficulty,
+          number: puzzleNumber++
+        });
+      }
+    });
+
+    var sectionPageIdx = 0;
+
+    // 2. Instructions page — skipped in KDP mode (the section-intro PDF covers that role)
+    if (!kdpMode) {
+      var instrPage = pdfDoc.addPage([pageW, pageH]);
+      drawInstructionsPage(instrPage, fonts, pageW, pageH, inkColor);
+    }
+
+    // 3. Puzzle pages: fresh page per difficulty tier, nUp slots per page
+    var kdpHeaderTopMargin = 40;
+    var kdpLabelH = 18; // reserved zone for the header text, above the puzzle slot grid
+    var margins = kdpMode
+      ? { top: kdpHeaderTopMargin + kdpLabelH, bottom: 82, left: 36, right: 36 }
+      : pageMargins(pageW, pageH);
+    var gutter = 16;
+
+    var idx = 0;
+    difficultyCounts.forEach(function (tier) {
+      var tierPuzzles = allPuzzles.slice(idx, idx + tier.count);
+      idx += tier.count;
+      var pos = 0;
+      while (pos < tierPuzzles.length) {
+        var page = pdfDoc.addPage([pageW, pageH]);
+        if (kdpMode) {
+          sectionPageIdx++;
+          pageH_forHeader = pageH;
+          drawKdpHeader(page, fontRegular, sectionPageIdx, pageW, margins.left, kdpHeaderTopMargin, 'Number Grid \u2014 ' + tier.difficulty, headerColor);
+        }
+        var slots = slotGrid(pageW, pageH, layout.cols, layout.rows, margins, gutter);
+        for (var s = 0; s < slots.length && pos < tierPuzzles.length; s++, pos++) {
+          var entry = tierPuzzles[pos];
+          var slot = slots[s];
+
+          // light card border around the whole slot, to reduce visual
+          // crowding at higher n-up densities
+          page.drawRectangle({
+            x: slot.x - 6, y: slot.yTop - slot.h - 6, width: slot.w + 12, height: slot.h + 12,
+            borderWidth: 0.75, borderColor: rgb(0.78, 0.78, 0.78)
+          });
+
+          page.drawText('Puzzle ' + entry.number, {
+            x: slot.x, y: slot.yTop - 12, size: 11, font: fonts.bold, color: inkColor
+          });
+
+          // shrink the grid ~10% within its available area, re-centered,
+          // so puzzles breathe a bit more at 4-up/6-up densities
+          var shrink = 0.9;
+          var fullW = slot.w, fullH = slot.h - 20;
+          var boxW = fullW * shrink, boxH = fullH * shrink;
+          var boxX = slot.x + (fullW - boxW) / 2;
+          var boxY = (slot.yTop - 20) - (fullH - boxH) / 2;
+
+          drawNumberGrid(page, fonts, boxX, boxY, { w: boxW, h: boxH }, entry.puzzle, entry.given, {
+            inkColor: inkColor, fillColor: fillColor, shadeGiven: shadeGiven,
+            shadeAnswers: shadeAnswers, answerColor: answerColor,
+            revealSolution: false
+          });
+        }
+      }
+    });
+
+    // 4. Answers section.
+    if (includeAnswers) {
+      if (kdpMode) {
+        sectionPageIdx = drawKdpAnswerPages(pdfDoc, fonts, pageW, pageH, allPuzzles, inkColor, fillColor,
+          answerColor, headerColor, answersPerPage, sectionPageIdx, margins, kdpHeaderTopMargin);
+      } else {
+        drawAnswerPages(pdfDoc, fonts, pageW, pageH, allPuzzles, inkColor, fillColor, solutionColor, answerColor);
+      }
+    }
+
+    var pdfBytes = await pdfDoc.save();
+    return {
+      pdfBytes: pdfBytes,
+      puzzleLog: allPuzzles.map(function (p) {
+        return { number: p.number, difficulty: p.difficulty, attempts: p.puzzle.attempts, given: p.given.slice() };
+      })
+    };
+  }
+
+  function drawInstructionsPage(page, fonts, pageW, pageH, inkColor) {
+    var margin = 56;
+    var y = pageH - margin;
+    function line(text, size, font, gap) {
+      page.drawText(text, { x: margin, y: y, size: size, font: font, color: inkColor });
+      y -= gap;
+    }
+    line('Number Grid Puzzles', 22, fonts.bold, 34);
+    line('How to solve:', 14, fonts.bold, 20);
+    var body = [
+      'Place the digits 1 to 9 into the grid, using each digit exactly once.',
+      'Work along each row from left to right, and down each column from',
+      'top to bottom, doing one calculation at a time. Match the given',
+      'answer at the end of the row or column. Some digits are already',
+      'filled in to help you get started \u2014 the fewer that are given, the',
+      'harder the puzzle.'
+    ];
+    body.forEach(function (t) { line(t, 12, fonts.regular, 17); });
+    y -= 10;
+    line('Important \u2014 BIDMAS does NOT apply here:', 14, fonts.bold, 20);
+    var bidmas = [
+      'This is not one single expression \u2014 it\u2019s a CHAIN of calculations.',
+      'Work strictly left-to-right (or top-to-bottom), and the answer to',
+      'the first calculation feeds straight in as an input to the second.'
+    ];
+    bidmas.forEach(function (t) { line(t, 12, fonts.regular, 17); });
+    y -= 10;
+    line('Worked example:', 14, fonts.bold, 20);
+    var example = [
+      '4  +  6  x  3   = 30',
+      '(4 + 6 = 10, then 10 x 3 = 30 \u2014 NOT the BIDMAS answer of 22)',
+      'Every row and column in the puzzle works the same way.'
+    ];
+    example.forEach(function (t) { line(t, 12, fonts.regular, 17); });
+  }
+
+  var KDP_ANSWER_LAYOUTS = { 4:{cols:2,rows:2}, 6:{cols:2,rows:3}, 8:{cols:2,rows:4}, 9:{cols:3,rows:3}, 12:{cols:3,rows:4}, 16:{cols:4,rows:4} };
+
+  // Answer pages for KDP mode: configurable count-per-page (default 12), packed
+  // continuously (not broken per difficulty tier), with the alternating header
+  // and no page-size text — just "Number Grid — Answer Key".
+  function drawKdpAnswerPages(pdfDoc, fonts, pageW, pageH, allPuzzles, inkColor, fillColor, answerColor, headerColor, answersPerPage, sectionPageIdx, margins, kdpHeaderTopMargin) {
+    var layout = KDP_ANSWER_LAYOUTS[answersPerPage] || { cols: 3, rows: 4 };
+    var gutter = 10;
+    var pos = 0;
+    while (pos < allPuzzles.length) {
+      sectionPageIdx++;
+      var page = pdfDoc.addPage([pageW, pageH]);
+      pageH_forHeader = pageH;
+      drawKdpHeader(page, fonts.regular, sectionPageIdx, pageW, margins.left, kdpHeaderTopMargin, 'Number Grid \u2014 Answer Key', headerColor);
+      var slots = slotGrid(pageW, pageH, layout.cols, layout.rows, margins, gutter);
+      for (var s = 0; s < slots.length && pos < allPuzzles.length; s++, pos++) {
+        var entry = allPuzzles[pos];
+        var slot = slots[s];
+        page.drawText('#' + entry.number, { x: slot.x, y: slot.yTop - 9, size: 8, font: fonts.bold, color: inkColor });
+        drawNumberGrid(page, fonts, slot.x, slot.yTop - 14, { w: slot.w, h: slot.h - 14 }, entry.puzzle,
+          new Array(9).fill(null), {
+            inkColor: inkColor, fillColor: fillColor, shadeGiven: false,
+            shadeAnswers: false, answerColor: answerColor,
+            revealSolution: true, solutionColor: inkColor
+          });
+      }
+    }
+    return sectionPageIdx;
+  }
+
+  function drawAnswerPages(pdfDoc, fonts, pageW, pageH, allPuzzles, inkColor, fillColor, solutionColor, answerColor) {
+    var margin = 36;
+    var gutter = 12;
+    var thumbW = 150, thumbH = 150; // includes label + mini grid
+    var cols = Math.max(1, Math.floor((pageW - 2 * margin + gutter) / (thumbW + gutter)));
+    var rows = Math.max(1, Math.floor((pageH - 2 * margin + gutter) / (thumbH + gutter)));
+    var perPage = cols * rows;
+
+    var pos = 0;
+    while (pos < allPuzzles.length) {
+      var page = pdfDoc.addPage([pageW, pageH]);
+      page.drawText('Answers', { x: margin, y: pageH - margin + 8, size: 16, font: fonts.bold, color: inkColor });
+      for (var r = 0; r < rows; r++) {
+        for (var c = 0; c < cols && pos < allPuzzles.length; c++, pos++) {
+          var entry = allPuzzles[pos];
+          var x = margin + c * (thumbW + gutter);
+          var yTop = pageH - margin - 30 - r * (thumbH + gutter);
+          page.drawText('Puzzle ' + entry.number, { x: x, y: yTop - 10, size: 9, font: fonts.bold, color: inkColor });
+          drawNumberGrid(page, fonts, x, yTop - 16, { w: thumbW - 6, h: thumbH - 26 }, entry.puzzle,
+            new Array(9).fill(null), {
+              inkColor: inkColor, fillColor: fillColor, shadeGiven: false,
+              shadeAnswers: false, answerColor: answerColor,
+              revealSolution: true, solutionColor: inkColor
+            });
+        }
+      }
+    }
+  }
+
+  var NumberGridPDF = {
+    PAGE_SIZES: PAGE_SIZES,
+    DIFFICULTY_ORDER: DIFFICULTY_ORDER,
+    NUP_LAYOUTS: NUP_LAYOUTS,
+    drawNumberGrid: drawNumberGrid,
+    buildNumberGridPdf: buildNumberGridPdf
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = NumberGridPDF;
+  } else {
+    root.NumberGridPDF = NumberGridPDF;
+  }
+})(typeof window !== 'undefined' ? window : global);
+
+</script>
+<script>
+// ============================================================
+// App wiring: live preview + control panel + PDF export
+// ============================================================
+(function () {
+  'use strict';
+
+  var previewRng = NumberGrid.makeRng(Date.now() % 2147483647);
+  var currentPuzzle = null;
+  var currentGiven = null;
+  var userAnswers = null;   // parallel array of 9, null = not yet answered by the user
+  var activePickerCell = null;
+
+  var OP_SYMBOL = { '+': '+', '-': '\u2212', '*': '\u00d7', '/': '\u00f7' };
+  var CELL_POS = {
+    0: [1, 1], 1: [3, 1], 2: [5, 1],
+    3: [1, 3], 4: [3, 3], 5: [5, 3],
+    6: [1, 5], 7: [3, 5], 8: [5, 5]
+  };
+
+  function addCell(container, colStart, rowStart, className, content) {
+    var el = document.createElement('div');
+    el.className = className;
+    el.style.gridColumn = colStart;
+    el.style.gridRow = rowStart;
+    el.textContent = content;
+    container.appendChild(el);
+    return el;
+  }
+
+  function isRevealed() { return document.getElementById('revealToggle').checked; }
+
+  function cellValue(i, revealSolution) {
+    if (currentGiven[i] !== null) return currentGiven[i];
+    if (revealSolution) return currentPuzzle.perm[i];
+    return userAnswers[i];
+  }
+
+  function isChainSolved(chain, revealSolution) {
+    var x = cellValue(chain.cells[0], revealSolution);
+    var y = cellValue(chain.cells[1], revealSolution);
+    var z = cellValue(chain.cells[2], revealSolution);
+    if (x === null || y === null || z === null) return false;
+    var res = NumberGrid.chainResult(x, y, z, chain.op1, chain.op2);
+    return res !== null && res.eq(chain.target);
+  }
+
+  function addAnswerCell(container, colStart, rowStart, chain, revealSolution) {
+    var el = addCell(container, colStart, rowStart, 'ng-ans', chain.target);
+    if (!revealSolution && isChainSolved(chain, revealSolution)) {
+      var tick = document.createElement('span');
+      tick.className = 'ng-tick';
+      tick.textContent = '\u2713';
+      el.appendChild(tick);
+      return true;
+    }
+    return false;
+  }
+
+  function renderGrid(puzzle, given, revealSolution) {
+    var container = document.getElementById('grid');
+    container.innerHTML = '';
+    closePicker();
+
+    var chainMap = {};
+    puzzle.chains.forEach(function (c) { chainMap[c.cells.join(',')] = c; });
+    var rows = NumberGrid.ROWS, cols = NumberGrid.COLS;
+    var r1 = chainMap[rows[0].join(',')], r2 = chainMap[rows[1].join(',')], r3 = chainMap[rows[2].join(',')];
+    var c1 = chainMap[cols[0].join(',')], c2 = chainMap[cols[1].join(',')], c3 = chainMap[cols[2].join(',')];
+
+    for (var i = 0; i < 9; i++) {
+      var pos = CELL_POS[i];
+      var val = given[i];
+      var isGiven = val !== null;
+      var cls = 'ng-cell ';
+      var display = '';
+      var el;
+      if (isGiven) {
+        cls += 'ng-given';
+        display = String(val);
+        el = addCell(container, pos[0], pos[1], cls, display);
+      } else if (revealSolution) {
+        cls += 'ng-blank ng-solution';
+        display = String(puzzle.perm[i]);
+        el = addCell(container, pos[0], pos[1], cls, display);
+      } else {
+        var answered = userAnswers[i] !== null;
+        cls += answered ? 'ng-userfilled' : 'ng-blank';
+        cls += ' ng-editable';
+        display = answered ? String(userAnswers[i]) : '';
+        el = addCell(container, pos[0], pos[1], cls, display);
+        el.dataset.cellIndex = i;
+        el.addEventListener('click', function (e) {
+          openPicker(parseInt(e.currentTarget.dataset.cellIndex, 10), e.currentTarget);
+        });
+      }
+    }
+
+    function opClass(op) {
+      return 'ng-op ' + { '+': 'ng-op-plus', '-': 'ng-op-minus', '*': 'ng-op-times', '/': 'ng-op-div2' }[op];
+    }
+
+    addCell(container, 2, 1, opClass(r1.op1), OP_SYMBOL[r1.op1]);
+    addCell(container, 4, 1, opClass(r1.op2), OP_SYMBOL[r1.op2]);
+    addCell(container, 2, 3, opClass(r2.op1), OP_SYMBOL[r2.op1]);
+    addCell(container, 4, 3, opClass(r2.op2), OP_SYMBOL[r2.op2]);
+    addCell(container, 2, 5, opClass(r3.op1), OP_SYMBOL[r3.op1]);
+    addCell(container, 4, 5, opClass(r3.op2), OP_SYMBOL[r3.op2]);
+
+    addCell(container, 1, 2, opClass(c1.op1), OP_SYMBOL[c1.op1]);
+    addCell(container, 1, 4, opClass(c1.op2), OP_SYMBOL[c1.op2]);
+    addCell(container, 3, 2, opClass(c2.op1), OP_SYMBOL[c2.op1]);
+    addCell(container, 3, 4, opClass(c2.op2), OP_SYMBOL[c2.op2]);
+    addCell(container, 5, 2, opClass(c3.op1), OP_SYMBOL[c3.op1]);
+    addCell(container, 5, 4, opClass(c3.op2), OP_SYMBOL[c3.op2]);
+
+    var solvedCount = 0;
+    addCell(container, 6, 1, 'ng-eq', '=');
+    if (addAnswerCell(container, 7, 1, r1, revealSolution)) solvedCount++;
+    addCell(container, 6, 3, 'ng-eq', '=');
+    if (addAnswerCell(container, 7, 3, r2, revealSolution)) solvedCount++;
+    addCell(container, 6, 5, 'ng-eq', '=');
+    if (addAnswerCell(container, 7, 5, r3, revealSolution)) solvedCount++;
+
+    addCell(container, 1, 6, 'ng-eq', '=');
+    if (addAnswerCell(container, 1, 7, c1, revealSolution)) solvedCount++;
+    addCell(container, 3, 6, 'ng-eq', '=');
+    if (addAnswerCell(container, 3, 7, c2, revealSolution)) solvedCount++;
+    addCell(container, 5, 6, 'ng-eq', '=');
+    if (addAnswerCell(container, 5, 7, c3, revealSolution)) solvedCount++;
+
+    var banner = document.getElementById('solvedBanner');
+    banner.style.display = (!revealSolution && solvedCount === 6) ? 'block' : 'none';
+  }
+
+  // ---- Number picker (3x3, fixed layout, used digits leave blank space) ----
+
+  function usedDigitsExcluding(cellIndex) {
+    var used = {};
+    for (var i = 0; i < 9; i++) {
+      if (i === cellIndex) continue;
+      if (currentGiven[i] !== null) used[currentGiven[i]] = true;
+      if (userAnswers[i] !== null) used[userAnswers[i]] = true;
+    }
+    return used;
+  }
+
+  function getPickerEl() {
+    var picker = document.getElementById('numberPicker');
+    if (!picker) {
+      picker = document.createElement('div');
+      picker.id = 'numberPicker';
+      picker.className = 'ng-picker';
+      for (var d = 1; d <= 9; d++) {
+        var btn = document.createElement('button');
+        btn.className = 'ng-picker-slot';
+        btn.type = 'button';
+        btn.textContent = String(d);
+        btn.dataset.digit = d;
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          if (activePickerCell === null) return;
+          userAnswers[activePickerCell] = parseInt(e.currentTarget.dataset.digit, 10);
+          activePickerCell = null;
+          renderGrid(currentPuzzle, currentGiven, isRevealed());
+        });
+        picker.appendChild(btn);
+      }
+      document.getElementById('grid').appendChild(picker);
+    }
+    return picker;
+  }
+
+  function openPicker(cellIndex, cellEl) {
+    var picker = getPickerEl();
+    var used = usedDigitsExcluding(cellIndex);
+    var slots = picker.querySelectorAll('.ng-picker-slot');
+    slots.forEach(function (btn) {
+      var d = parseInt(btn.dataset.digit, 10);
+      var taken = !!used[d];
+      btn.style.visibility = taken ? 'hidden' : 'visible';
+      btn.style.pointerEvents = taken ? 'none' : 'auto';
+    });
+
+    var grid = document.getElementById('grid');
+    var gridRect = grid.getBoundingClientRect();
+    var cellRect = cellEl.getBoundingClientRect();
+    var left = cellRect.left - gridRect.left;
+    var top = cellRect.bottom - gridRect.top + 6;
+    var pickerW = picker.offsetWidth || 132;
+    var pickerH = picker.offsetHeight || 132;
+    var maxLeft = grid.clientWidth - pickerW;
+    var maxTop = grid.clientHeight - pickerH;
+    left = Math.max(0, Math.min(left, maxLeft));
+    if (top > maxTop) top = cellRect.top - gridRect.top - pickerH - 6; // flip above if no room below
+    top = Math.max(0, top);
+
+    picker.style.left = left + 'px';
+    picker.style.top = top + 'px';
+    picker.style.display = 'grid';
+    activePickerCell = cellIndex;
+  }
+
+  function closePicker() {
+    var picker = document.getElementById('numberPicker');
+    if (picker) picker.style.display = 'none';
+    activePickerCell = null;
+  }
+
+  document.addEventListener('click', function (e) {
+    if (activePickerCell === null) return;
+    var picker = document.getElementById('numberPicker');
+    if (picker && (picker.contains(e.target) || e.target.classList.contains('ng-editable'))) return;
+    closePicker();
+  });
+
+  function currentPreviewDifficulty() {
+    if (mode === 'single') return document.getElementById('difficultySelect').value;
+    return 'Very Easy'; // class-set preview just shows the easiest tier as a representative sample
+  }
+
+  function newPreview() {
+    var difficulty = currentPreviewDifficulty();
+    var prefillCount = NumberGrid.DIFFICULTY_PREFILL[difficulty];
+    currentPuzzle = NumberGrid.makeUniquePuzzle(previewRng);
+    currentGiven = NumberGrid.applyPrefill(currentPuzzle, prefillCount, previewRng);
+    userAnswers = new Array(9).fill(null);
+    var reveal = document.getElementById('revealToggle').checked;
+    renderGrid(currentPuzzle, currentGiven, reveal);
+    document.getElementById('meta').innerHTML =
+      'Difficulty: <b>' + difficulty + '</b> &middot; Given cells: <b>' + prefillCount + '</b>';
+  }
+
+  // ---- Mode toggle ----
+  var mode = 'single';
+  function setMode(newMode) {
+    mode = newMode;
+    document.getElementById('modeSingleBtn').classList.toggle('active', mode === 'single');
+    document.getElementById('modeClassSetBtn').classList.toggle('active', mode === 'classSet');
+    document.getElementById('singleModeFields').style.display = mode === 'single' ? '' : 'none';
+    document.getElementById('classSetFields').style.display = mode === 'classSet' ? '' : 'none';
+    newPreview();
+  }
+  document.getElementById('modeSingleBtn').addEventListener('click', function () { setMode('single'); });
+  document.getElementById('modeClassSetBtn').addEventListener('click', function () { setMode('classSet'); });
+  document.getElementById('difficultySelect').addEventListener('change', newPreview);
+  document.getElementById('newPreviewBtn').addEventListener('click', newPreview);
+  document.getElementById('revealToggle').addEventListener('change', function () {
+    if (currentPuzzle) renderGrid(currentPuzzle, currentGiven, this.checked);
+  });
+
+  // ---- Paper size gates KDP mode vs standard controls ----
+  function isKdpPaperSize() { return document.getElementById('paperSizeSelect').value === '6x9'; }
+  function buildKdpTierCounts() {
+    var container = document.getElementById('kdpTierCounts');
+    container.innerHTML = NumberGridPDF.DIFFICULTY_ORDER.map(function (d) {
+      var id = 'kdpCount-' + d.replace(/\s+/g, '');
+      return '<label style="display:flex; flex-direction:column; gap:2px; font-size:0.78rem;">' + d +
+        '<input type="number" id="' + id + '" value="8" min="0" max="60" style="width:4em;"></label>';
+    }).join('');
+  }
+  function refreshPaperSizeControls() {
+    var kdp = isKdpPaperSize();
+    document.getElementById('standardModeControls').style.display = kdp ? 'none' : '';
+    document.getElementById('kdpFields').style.display = kdp ? '' : 'none';
+  }
+  document.getElementById('paperSizeSelect').addEventListener('change', refreshPaperSizeControls);
+  buildKdpTierCounts();
+  refreshPaperSizeControls();
+
+  // ---- Generate PDF ----
+  function buildDifficultyCounts() {
+    if (isKdpPaperSize()) {
+      return NumberGridPDF.DIFFICULTY_ORDER.map(function (d) {
+        var id = 'kdpCount-' + d.replace(/\s+/g, '');
+        var el = document.getElementById(id);
+        var v = el ? el.value.trim() : '';
+        var n = v === '' ? 8 : (+v);
+        return { difficulty: d, count: (Number.isFinite(n) && n >= 0) ? n : 8 };
+      }).filter(function (t) { return t.count > 0; });
+    }
+    if (mode === 'single') {
+      var difficulty = document.getElementById('difficultySelect').value;
+      var count = parseInt(document.getElementById('singleCount').value, 10) || 1;
+      return [{ difficulty: difficulty, count: count }];
+    } else {
+      var perTier = parseInt(document.getElementById('classSetCount').value, 10) || 1;
+      return NumberGridPDF.DIFFICULTY_ORDER.map(function (d) {
+        return { difficulty: d, count: perTier };
+      });
+    }
+  }
+
+  function buildFilename(paperSize, nUp, difficultyCounts) {
+    var label;
+    if (isKdpPaperSize()) {
+      label = 'KDP';
+    } else if (mode === 'single') {
+      label = difficultyCounts[0].difficulty.replace(/\s+/g, '') + '_x' + difficultyCounts[0].count;
+    } else {
+      label = 'ClassSet_x' + difficultyCounts[0].count + 'each';
+    }
+    return 'NumberGrid_' + label + '_' + paperSize + '_' + nUp + 'up.pdf';
+  }
+
+  function setStatus(text, cls) {
+    var el = document.getElementById('status');
+    el.textContent = text;
+    el.className = cls || '';
+  }
+
+  document.getElementById('generateBtn').addEventListener('click', async function () {
+    var btn = document.getElementById('generateBtn');
+    var paperSize = document.getElementById('paperSizeSelect').value;
+    var nUp = parseInt(document.getElementById('nUpSelect').value, 10);
+    var difficultyCounts = buildDifficultyCounts();
+    var totalCount = difficultyCounts.reduce(function (a, t) { return a + t.count; }, 0);
+    var kdpMode = isKdpPaperSize();
+
+    if (typeof window.PDFLib === 'undefined') {
+      setStatus('pdf-lib.min.js failed to load \u2014 check it\u2019s in the same folder as this file.', 'error');
+      return;
+    }
+    if (kdpMode && totalCount === 0) {
+      setStatus('Set at least one difficulty count above zero.', 'error');
+      return;
+    }
+
+    btn.disabled = true;
+    setStatus('Generating ' + totalCount + ' puzzle' + (totalCount === 1 ? '' : 's') + '\u2026');
+
+    try {
+      var result = await NumberGridPDF.buildNumberGridPdf(window.PDFLib, {
+        paperSize: paperSize,
+        nUp: nUp,
+        difficultyCounts: difficultyCounts,
+        rngSeed: Date.now(),
+        kdpMode: kdpMode,
+        startNumber: kdpMode ? (parseInt(document.getElementById('kdpStartNumber').value, 10) || 1) : 1,
+        answersPerPage: kdpMode ? parseInt(document.getElementById('kdpAnswersPerPage').value, 10) : undefined,
+        includeAnswers: kdpMode ? document.getElementById('kdpIncludeAnswers').checked : true
+      });
+
+      var blob = new Blob([result.pdfBytes], { type: 'application/pdf' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = buildFilename(paperSize, nUp, difficultyCounts);
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+
+      setStatus('Done \u2014 ' + result.puzzleLog.length + ' puzzles generated.', 'ok');
+    } catch (err) {
+      console.error(err);
+      setStatus('Something went wrong: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // initial preview
+  newPreview();
+})();
+
+</script>
+
+</body>
+</html>

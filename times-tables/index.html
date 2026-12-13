@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Times Tables Puzzle Maker</title>
+
+<!-- Local dependency: place pdf-lib.min.js in the same folder as this file -->
+<script src="../lib/pdf-lib.min.js"></script>
+
+<style>
+  :root{
+    --board: #1e332a;
+    --board-dark: #162720;
+    --frame: #6b4226;
+    --frame-dark: #4a2d18;
+    --chalk: #f2f0e6;
+    --chalk-dim: #cfd6c9;
+    --chalk-yellow: #ffe066;
+    --chalk-blue: #8ecae6;
+    --paper: #fbfaf5;
+    --paper-line: #2a2a2a;
+    --ok: #7bd88f;
+    --bad: #e88a8a;
+  }
+
+  *{ box-sizing:border-box; }
+
+  body{
+    margin:0;
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: radial-gradient(ellipse at 50% -10%, #274436 0%, var(--board) 55%, var(--board-dark) 100%);
+    color: var(--chalk);
+    min-height:100vh;
+    padding:18px;
+  }
+
+  h1{
+    margin:0 0 4px 0;
+    font-size:26px;
+    letter-spacing:0.5px;
+    text-shadow: 0 1px 0 rgba(0,0,0,0.4);
+  }
+  .subtitle{ color:var(--chalk-dim); font-size:13px; margin-bottom:16px; }
+
+  #main{ display:flex; gap:20px; align-items:flex-start; flex-wrap:wrap; }
+
+  #controls{ width:380px; flex-shrink:0; }
+
+  fieldset{
+    border: 2px solid var(--frame);
+    background: rgba(255,255,255,0.03);
+    border-radius:8px;
+    padding:12px 12px 14px;
+    margin-bottom:14px;
+  }
+  legend{
+    font-weight:700;
+    color: var(--chalk-yellow);
+    padding: 0 6px;
+    font-size:13px;
+    letter-spacing:0.5px;
+    text-transform:uppercase;
+  }
+
+  label{
+    display:flex; align-items:center; gap:6px;
+    font-size:14px; color:var(--chalk);
+    margin-bottom:6px;
+    cursor:pointer;
+  }
+
+  select, input[type=number]{
+    background: var(--paper);
+    color:#222;
+    border:1px solid #999;
+    border-radius:4px;
+    padding:3px 6px;
+    font-size:14px;
+  }
+
+  button{
+    background: linear-gradient(#3a5544, #2b4235);
+    color: var(--chalk);
+    border: 1px solid #5c7a68;
+    border-radius:6px;
+    padding:7px 12px;
+    font-size:13px;
+    cursor:pointer;
+  }
+  button:hover{ background: linear-gradient(#456450, #345040); }
+  button:active{ transform: translateY(1px); }
+  button.primary{
+    background: linear-gradient(#c9922f, #a8741f);
+    border-color:#e0b45a;
+    color:#231a08;
+    font-weight:700;
+  }
+  button.primary:hover{ background: linear-gradient(#dba33c, #b8822a); }
+
+  #tables{ display:grid; grid-template-columns:repeat(6, auto); gap:4px 10px; margin-bottom:10px; }
+  #tables label{ font-size:13px; margin-bottom:2px; }
+
+  #pistons{ display:flex; flex-direction:column; gap:6px; }
+  #pistons button{ text-align:left; font-size:12.5px; padding:6px 10px; }
+  #pistons button small{ display:block; color:var(--chalk-dim); font-weight:normal; }
+
+  #newPuzzleBtn{ width:100%; margin-bottom:14px; font-size:15px; padding:10px; }
+
+  #puzzleArea{ flex:1; min-width:340px; }
+
+  .paper{
+    background: var(--paper);
+    border-radius:6px;
+    padding:18px 22px 22px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45), 0 0 0 6px var(--frame-dark);
+    display:inline-block;
+    position:relative;
+  }
+
+  table.puzzle{ border-collapse:collapse; table-layout:fixed; color: var(--paper-line); --cell-size:46px; --cell-font:17px; }
+  table.puzzle th, table.puzzle td{
+    border:1px solid #444; width:var(--cell-size); height:var(--cell-size);
+    text-align:center; vertical-align:middle; font-size:var(--cell-font);
+    padding:0;
+  }
+  table.puzzle th{ background:#e7e4d8; font-weight:700; }
+  table.puzzle td{ position:relative; background:#fff; }
+
+  input.cell, input.headerCell{
+    width:100%; height:100%; box-sizing:border-box; border:none; margin:0; padding:0;
+    background:transparent; text-align:center; font-size:var(--cell-font); font-family:inherit;
+    color:#1a1a6e;
+  }
+  input.headerCell{ color:#7a1f1f; background:#e7e4d8; font-weight:700; }
+  input.cell:focus, input.headerCell:focus{ outline:2px solid var(--chalk-blue); }
+
+  .correct{ animation: greenPulse 0.5s; background:#eaf9e8; }
+  .incorrect{ animation: redPulse 0.5s; background:#fbeaea; }
+  @keyframes greenPulse{ from{ background:#c8f7c5; } to{ background:#eaf9e8; } }
+  @keyframes redPulse{ from{ background:#f7c5c5; } to{ background:#fbeaea; } }
+
+  #verifyBtn{ display:block; margin:10px auto 0; }
+
+  #freezeOverlay{
+    position: fixed; inset:0; background: rgba(10,20,15,0.88);
+    display:none; align-items:center; justify-content:center;
+    font-size:20px; font-weight:700; z-index:9999; color:var(--chalk-yellow);
+  }
+
+  #timerDisplay{ font-size:15px; margin-top:6px; color:var(--chalk-dim); }
+  #puzzleMeta{ font-size:12.5px; color:var(--chalk-dim); margin-top:8px; }
+  #puzzleMeta b{ color:var(--chalk); }
+
+  .hint{ font-size:11.5px; color:var(--chalk-dim); margin-top:-2px; margin-bottom:8px; line-height:1.4; }
+</style>
+</head>
+
+<body>
+
+<h1>Times Tables Puzzle Maker</h1>
+<div class="subtitle">Self-checking grid puzzles &middot; solver-verified difficulty &middot; printable PDF worksheets</div>
+
+<div id="main">
+<div id="controls">
+
+  <fieldset>
+    <legend>Table Sets</legend>
+    <div class="hint">Each button sets the tables list to that stage of the progression.</div>
+    <div id="pistons"></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Tables (choose at least 4)</legend>
+    <div id="tables"></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Settings</legend>
+    <label><input type="checkbox" id="shuffleRows" checked>Shuffle Row Headers</label>
+    <label><input type="checkbox" id="shuffleCols" checked>Shuffle Column Headers</label>
+    <label><input type="checkbox" id="easyPlay">Easy Play Mode (headers always shown)</label>
+    <label>Difficulty:
+      <select id="difficulty">
+        <option value="1">1 — Very Easy</option>
+        <option value="2">2 — Easy</option>
+        <option value="3" selected>3 — Medium</option>
+        <option value="4">4 — Hard</option>
+        <option value="5">5 — Hardest</option>
+      </select>
+    </label>
+    <div class="hint">Every puzzle — including Hardest — is checked by a logic solver before it's shown, so any hidden header can always be worked out step by step from what's given. Nothing is ever a guess.</div>
+  </fieldset>
+
+  <button id="newPuzzleBtn" class="primary" onclick="newPuzzle()">New Puzzle</button>
+
+  <fieldset>
+    <legend>Mode</legend>
+    <label><input type="radio" name="mode" value="student" checked>Student</label>
+    <label><input type="radio" name="mode" value="teacher">Teacher</label>
+
+    <div id="teacherControls" style="display:none;margin-top:8px;">
+      <label>Page size:
+        <select id="pageSize">
+          <option value="a3">A3</option>
+          <option value="a4" selected>A4</option>
+          <option value="a5">A5</option>
+          <option value="kdp6x9">6×9in (KDP)</option>
+        </select>
+      </label>
+
+      <div id="standardPdfControls">
+        <label>
+          <input type="radio" name="pdfMode" value="single" checked>
+          N puzzles of selected difficulty
+        </label>
+        <label>
+          <input type="radio" name="pdfMode" value="pack">
+          Puzzle Pack (N of each level 1–5)
+        </label>
+        <br>
+        <label>N value:
+          <input type="number" id="numPuzzles" value="5" min="1">
+        </label>
+        <label>Puzzles per page:
+          <select id="perPage">
+            <option value="1">1</option>
+            <option value="2" selected>2</option>
+            <option value="4">4</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="includeAnswers">Include answer key pages</label>
+      </div>
+
+      <div id="kdpControls" style="display:none;">
+        <div class="hint">KDP booklet export: puzzles per page and answers per page default to 4 and 12, but both are adjustable below. Choose your table sets and difficulty counts in the plan grid below, plus the starting puzzle number.</div>
+        <label>Start number:
+          <input type="number" id="kdpStartNumber" value="1" min="1">
+        </label>
+        <label>Answers per page:
+          <select id="kdpAnswersPerPage">
+            <option value="4">4</option>
+            <option value="6">6</option>
+            <option value="8">8</option>
+            <option value="9">9</option>
+            <option value="12" selected>12</option>
+            <option value="16">16</option>
+          </select>
+        </label>
+        <label>Header alignment:
+          <select id="kdpHeaderAlign">
+            <option value="auto" selected>Auto (alternate by page)</option>
+            <option value="left">Left</option>
+            <option value="centre">Centre</option>
+            <option value="right">Right</option>
+          </select>
+        </label>
+        <br>
+        <div class="hint">For each table set, choose puzzles-per-page (1/2/4/6 — larger table ranges usually need 1-up) and how many puzzles you want at each difficulty level. Sections are output in the order below, one difficulty level per page.</div>
+        <table id="kdpPlanTable" style="border-collapse:collapse;">
+          <thead>
+            <tr>
+              <th style="text-align:left;padding:4px 8px;">Table set</th>
+              <th style="padding:4px 8px;">Puzzles/page</th>
+              <th style="padding:4px 8px;">1 — Very Easy</th>
+              <th style="padding:4px 8px;">2 — Easy</th>
+              <th style="padding:4px 8px;">3 — Medium</th>
+              <th style="padding:4px 8px;">4 — Hard</th>
+              <th style="padding:4px 8px;">5 — Hardest</th>
+            </tr>
+          </thead>
+          <tbody id="kdpPlanTableBody"></tbody>
+        </table>
+        <br>
+        <label><input type="checkbox" id="kdpIncludeAnswers" checked>Include answer key pages</label>
+      </div>
+
+      <br>
+      <button class="primary" onclick="handleGeneratePDF()">Generate PDF</button>
+    </div>
+
+    <div id="studentControls" style="display:block;margin-top:8px;">
+      <button id="toggleTimer">Start Timer</button>
+      <div id="timerDisplay">Time: 0s</div>
+    </div>
+  </fieldset>
+
+</div>
+
+<div id="puzzleArea"></div>
+
+</div>
+
+<div id="freezeOverlay">Generating PDF…</div>
+
+<script>
+/* =====================================================================
+   CONFIG
+   ===================================================================== */
+const TABLE_MIN = 0, TABLE_MAX = 16;
+
+const PRESETS = [
+  { name:"1. Foundation",          detail:"0, 1, 2, 5, 10",                 values:[0,1,2,5,10] },
+  { name:"2. Build-up",            detail:"+ 3, 4",                          values:[0,1,2,3,4,5,10] },
+  { name:"3. Patterns & strategies", detail:"+ 6, 9, 11",                    values:[0,1,2,3,4,5,6,9,10,11] },
+  { name:"4. Complete to 12",      detail:"+ 7, 8, 12  (all tables to 12)",  values:[0,1,2,3,4,5,6,7,8,9,10,11,12] },
+  { name:"5. Advanced to 16",      detail:"+ 13, 14, 15, 16",                values:[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16] },
+];
+
+const DEFAULT_SELECTION = PRESETS[3].values; // Complete to 12
+
+// Difficulty tiers: target number of hidden headers (per axis) and cell-blank density.
+// The solver has final say — if a draw isn't logically solvable it is rejected and retried,
+// and if a level's header target can't be met at all for a small table-set it is scaled down.
+const LEVEL_CONFIG = {
+  1: { maxHidden:0, blank:0.20 },
+  2: { maxHidden:1, blank:0.32 },
+  3: { maxHidden:2, blank:0.45 },
+  4: { maxHidden:3, blank:0.55 },
+  5: { maxHidden:4, blank:0.68 },
+};
+const EASY_BLANK_SCALE = 0.55; // Easy Play multiplies blank density down, and forces 0 hidden headers
+
+/* =====================================================================
+   STATE
+   ===================================================================== */
+let currentModel = null;   // the active puzzle's data model
+let puzzleCompleted = false;
+
+let timerInterval = null;
+let elapsedTime = 0;
+let timerRunning = false;
+
+/* =====================================================================
+   SETUP: table checkboxes + piston buttons
+   ===================================================================== */
+const tablesDiv = document.getElementById("tables");
+for(let i = TABLE_MIN; i <= TABLE_MAX; i++){
+  const cb = document.createElement("input");
+  cb.type = "checkbox";
+  cb.checked = DEFAULT_SELECTION.includes(i);
+  cb.value = i;
+  cb.dataset.table = i;
+  cb.onchange = enforceMinTables;
+  const lbl = document.createElement("label");
+  lbl.append(cb, " " + i);
+  tablesDiv.appendChild(lbl);
+}
+
+function enforceMinTables(e){
+  const checked = getSelectedTables();
+  if(checked.length < 4){
+    alert("You must choose at least 4 Times Tables!");
+    if(e && e.target) e.target.checked = true;
+  }
+}
+
+function getSelectedTables(){
+  return [...tablesDiv.querySelectorAll("input:checked")].map(x => +x.value).sort((a,b)=>a-b);
+}
+
+function setSelectedTables(values){
+  tablesDiv.querySelectorAll("input").forEach(cb => {
+    cb.checked = values.includes(+cb.value);
+  });
+}
+
+const pistonsDiv = document.getElementById("pistons");
+PRESETS.forEach(preset => {
+  const btn = document.createElement("button");
+  btn.innerHTML = `${preset.name}<small>${preset.detail}</small>`;
+  btn.onclick = () => { setSelectedTables(preset.values); };
+  pistonsDiv.appendChild(btn);
+});
+
+const kdpPlanTableBody = document.getElementById("kdpPlanTableBody");
+PRESETS.forEach((preset, presetIdx) => {
+  const tr = document.createElement("tr");
+  const setNumber = presetIdx + 1;
+  const fullName = preset.name.replace(/^\d+\.\s*/, "");
+
+  const nameCell = document.createElement("td");
+  nameCell.style.padding = "4px 8px";
+  nameCell.textContent = `Set ${setNumber} (${fullName})`;
+  tr.appendChild(nameCell);
+
+  const perPageCell = document.createElement("td");
+  perPageCell.style.padding = "4px 8px";
+  const perPageSelect = document.createElement("select");
+  perPageSelect.className = "kdp-plan-perpage";
+  perPageSelect.dataset.preset = presetIdx;
+  [1,2,4,6].forEach(v => {
+    const opt = document.createElement("option");
+    opt.value = v;
+    opt.textContent = v;
+    if(v === 4) opt.selected = true;
+    perPageSelect.appendChild(opt);
+  });
+  perPageCell.appendChild(perPageSelect);
+  tr.appendChild(perPageCell);
+
+  for(let level = 1; level <= 5; level++){
+    const td = document.createElement("td");
+    td.style.padding = "4px 8px";
+    const input = document.createElement("input");
+    input.type = "number";
+    input.className = "kdp-plan-count";
+    input.min = "0";
+    input.value = "0";
+    input.dataset.preset = presetIdx;
+    input.dataset.level = level;
+    input.style.width = "3.5em";
+    td.appendChild(input);
+    tr.appendChild(td);
+  }
+  kdpPlanTableBody.appendChild(tr);
+});
+
+/* ---------- mode switching ---------- */
+const teacherControls = document.getElementById("teacherControls");
+const studentControls = document.getElementById("studentControls");
+document.querySelectorAll("input[name=mode]").forEach(r=>{
+  r.onchange = () => {
+    if(!r.checked) return;
+    const teacher = r.value === "teacher";
+    teacherControls.style.display = teacher ? "block" : "none";
+    studentControls.style.display = teacher ? "none" : "block";
+  };
+});
+
+/* ---------- page-size switching: KDP booklet controls vs standard PDF controls ---------- */
+const pageSizeEl = document.getElementById("pageSize");
+const standardPdfControls = document.getElementById("standardPdfControls");
+const kdpControls = document.getElementById("kdpControls");
+function refreshPageSizeControls(){
+  const isKdp = pageSizeEl.value === "kdp6x9";
+  standardPdfControls.style.display = isKdp ? "none" : "block";
+  kdpControls.style.display = isKdp ? "block" : "none";
+}
+pageSizeEl.addEventListener("change", refreshPageSizeControls);
+refreshPageSizeControls();
+
+/* =====================================================================
+   HELPERS
+   ===================================================================== */
+function shuffle(arr){
+  for(let i = arr.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function pickRandomIndices(n, count){
+  const idx = shuffle([...Array(n).keys()]);
+  return idx.slice(0, Math.max(0, Math.min(count, n)));
+}
+
+/* =====================================================================
+   SOLVER — checks whether every hidden header is deducible by pure
+   logical deduction (direct division from a visible clue, or
+   last-value-remaining elimination), never by guessing.
+   ===================================================================== */
+function trySolveHeaders(rows, cols, omitRowIdx, omitColIdx, cellBlanked, selected){
+  const knownRow = new Map();
+  const knownCol = new Map();
+  rows.forEach((v,i) => { if(!omitRowIdx.has(i)) knownRow.set(i, v); });
+  cols.forEach((v,j) => { if(!omitColIdx.has(j)) knownCol.set(j, v); });
+
+  let progress = true;
+  while(progress){
+    progress = false;
+
+    // Direct division: hidden row header, using a visible cell whose column is known
+    for(let i = 0; i < rows.length; i++){
+      if(knownRow.has(i)) continue;
+      for(let j = 0; j < cols.length; j++){
+        if(cellBlanked[i][j]) continue;         // not a visible clue
+        if(!knownCol.has(j)) continue;
+        const c = knownCol.get(j);
+        if(c === 0) continue;                    // 0 gives no information — skip
+        const v = rows[i] * cols[j];              // ground-truth printed value
+        const deduced = v / c;
+        if(Number.isInteger(deduced) && selected.includes(deduced)){
+          knownRow.set(i, deduced);
+          progress = true;
+          break;
+        }
+      }
+    }
+
+    // Direct division: hidden column header
+    for(let j = 0; j < cols.length; j++){
+      if(knownCol.has(j)) continue;
+      for(let i = 0; i < rows.length; i++){
+        if(cellBlanked[i][j]) continue;
+        if(!knownRow.has(i)) continue;
+        const r = knownRow.get(i);
+        if(r === 0) continue;
+        const v = rows[i] * cols[j];
+        const deduced = v / r;
+        if(Number.isInteger(deduced) && selected.includes(deduced)){
+          knownCol.set(j, deduced);
+          progress = true;
+          break;
+        }
+      }
+    }
+
+    // Elimination: only one row header left, only one table value left unused
+    {
+      const usedVals = new Set(knownRow.values());
+      const remaining = selected.filter(v => !usedVals.has(v));
+      const hiddenIdx = [];
+      for(let i = 0; i < rows.length; i++) if(!knownRow.has(i)) hiddenIdx.push(i);
+      if(hiddenIdx.length === 1 && remaining.length === 1){
+        knownRow.set(hiddenIdx[0], remaining[0]);
+        progress = true;
+      }
+    }
+    // Elimination: columns
+    {
+      const usedVals = new Set(knownCol.values());
+      const remaining = selected.filter(v => !usedVals.has(v));
+      const hiddenIdx = [];
+      for(let j = 0; j < cols.length; j++) if(!knownCol.has(j)) hiddenIdx.push(j);
+      if(hiddenIdx.length === 1 && remaining.length === 1){
+        knownCol.set(hiddenIdx[0], remaining[0]);
+        progress = true;
+      }
+    }
+  }
+
+  const solved = knownRow.size === rows.length && knownCol.size === cols.length;
+  return solved;
+}
+
+/* =====================================================================
+   MODEL GENERATION — produces a fully solver-verified puzzle model,
+   independent of the DOM (so it can be reused for on-screen play and
+   for native PDF drawing).
+   ===================================================================== */
+function generateModel(selected, diffLevel, easyPlay, doShuffleRows, doShuffleCols){
+  const k = selected.length;
+  const cfg = LEVEL_CONFIG[diffLevel];
+  let targetHidden = easyPlay ? 0 : Math.min(cfg.maxHidden, Math.floor(k / 2));
+  const blankProb = easyPlay ? cfg.blank * EASY_BLANK_SCALE : cfg.blank;
+
+  const HARD_ATTEMPT_LIMIT = 250;
+  let attempts = 0;
+
+  while(true){
+    attempts++;
+
+    let rows = [...selected];
+    let cols = [...selected];
+    if(doShuffleRows) shuffle(rows);
+    if(doShuffleCols) shuffle(cols);
+
+    const omitRowIdx = new Set(pickRandomIndices(rows.length, targetHidden));
+    const omitColIdx = new Set(pickRandomIndices(cols.length, targetHidden));
+
+    const cellBlanked = [];
+    for(let i = 0; i < rows.length; i++){
+      const rowArr = [];
+      for(let j = 0; j < cols.length; j++){
+        rowArr.push(Math.random() < blankProb);
+      }
+      cellBlanked.push(rowArr);
+    }
+
+    if(targetHidden === 0 || trySolveHeaders(rows, cols, omitRowIdx, omitColIdx, cellBlanked, selected)){
+      return { rows, cols, omitRowIdx, omitColIdx, cellBlanked, k, selected, diffLevel };
+    }
+
+    if(attempts > HARD_ATTEMPT_LIMIT){
+      // Scale back the ambition rather than loop forever
+      targetHidden = Math.max(0, targetHidden - 1);
+      attempts = 0;
+    }
+  }
+}
+
+/* =====================================================================
+   DOM RENDERING
+   ===================================================================== */
+const difficultyEl = document.getElementById("difficulty");
+const shuffleRowsEl = document.getElementById("shuffleRows");
+const shuffleColsEl = document.getElementById("shuffleCols");
+const easyPlayEl = document.getElementById("easyPlay");
+const puzzleArea = document.getElementById("puzzleArea");
+
+function newPuzzle(){
+  const selected = getSelectedTables();
+  if(selected.length < 4){
+    alert("You must choose at least 4 Times Tables!");
+    return;
+  }
+
+  puzzleCompleted = false;
+  if(timerInterval){ clearInterval(timerInterval); }
+  timerRunning = false; elapsedTime = 0; updateTimerDisplay();
+  const toggleTimerBtn = document.getElementById("toggleTimer");
+  if(toggleTimerBtn) toggleTimerBtn.textContent = "Start Timer";
+
+  currentModel = generateModel(
+    selected,
+    +difficultyEl.value,
+    easyPlayEl.checked,
+    shuffleRowsEl.checked,
+    shuffleColsEl.checked
+  );
+
+  renderModelToDOM(currentModel);
+}
+
+function renderModelToDOM(model){
+  const { rows, cols, omitRowIdx, omitColIdx, cellBlanked } = model;
+
+  const paper = document.createElement("div");
+  paper.className = "paper";
+  const table = document.createElement("table");
+  table.className = "puzzle";
+
+  // header row
+  const hr = document.createElement("tr");
+  const corner = document.createElement("th");
+  corner.textContent = "×";
+  hr.appendChild(corner);
+
+  cols.forEach((c, j) => {
+    const th = document.createElement("th");
+    if(omitColIdx.has(j)){
+      const inp = document.createElement("input");
+      inp.type = "text"; inp.className = "headerCell";
+      inp.dataset.axis = "col"; inp.dataset.idx = j;
+      th.appendChild(inp);
+    } else {
+      th.textContent = c;
+    }
+    hr.appendChild(th);
+  });
+  table.appendChild(hr);
+
+  // data rows
+  rows.forEach((r, i) => {
+    const tr = document.createElement("tr");
+    const th = document.createElement("th");
+    if(omitRowIdx.has(i)){
+      const inp = document.createElement("input");
+      inp.type = "text"; inp.className = "headerCell";
+      inp.dataset.axis = "row"; inp.dataset.idx = i;
+      th.appendChild(inp);
+    } else {
+      th.textContent = r;
+    }
+    tr.appendChild(th);
+
+    cols.forEach((c, j) => {
+      const td = document.createElement("td");
+      if(cellBlanked[i][j]){
+        const inp = document.createElement("input");
+        inp.className = "cell";
+        inp.dataset.axis = "cell"; inp.dataset.i = i; inp.dataset.j = j;
+        td.appendChild(inp);
+      } else {
+        td.textContent = r * c;
+      }
+      tr.appendChild(td);
+    });
+
+    table.appendChild(tr);
+  });
+
+  paper.appendChild(table);
+
+  const verifyBtn = document.createElement("button");
+  verifyBtn.id = "verifyBtn";
+  verifyBtn.className = "primary";
+  verifyBtn.textContent = "Verify";
+  verifyBtn.onclick = verifyPuzzle;
+  paper.appendChild(verifyBtn);
+
+  const meta = document.createElement("div");
+  meta.id = "puzzleMeta";
+  meta.innerHTML = `<b>Difficulty ${model.diffLevel}</b> &middot; Tables: ${model.selected.join(", ")}`;
+  paper.appendChild(meta);
+
+  puzzleArea.innerHTML = "";
+  puzzleArea.appendChild(paper);
+
+  sizePuzzleGrid(table, rows.length + 1);
+}
+
+/* ---------- responsive cell sizing ----------
+   Fills the space available in #puzzleArea rather than using a fixed cell size,
+   so puzzles with fewer tables (smaller grids) get bigger, easier-to-write-in cells
+   instead of sitting small in a sea of white space. */
+const CELL_MIN = 40, CELL_MAX = 108;
+
+function sizePuzzleGrid(table, n){
+  const areaW = puzzleArea.clientWidth || 500;
+  const paperChrome = 48;     // .paper's own padding/border/shadow allowance
+  const metaAllowance = 34;   // room for the meta line + margins below the grid
+  const topAllowance = 190;   // heading/subtitle/margins above the grid
+
+  const availW = Math.max(200, areaW - paperChrome);
+  const availH = Math.max(200, window.innerHeight - topAllowance - metaAllowance);
+
+  let size = Math.min(availW / n, availH / n);
+  size = Math.max(CELL_MIN, Math.min(size, CELL_MAX));
+  size = Math.floor(size);
+
+  table.style.setProperty("--cell-size", size + "px");
+  table.style.setProperty("--cell-font", Math.round(size * 0.38) + "px");
+}
+
+let resizeDebounce = null;
+window.addEventListener("resize", () => {
+  if(!currentModel) return;
+  clearTimeout(resizeDebounce);
+  resizeDebounce = setTimeout(() => {
+    const table = puzzleArea.querySelector("table.puzzle");
+    if(table) sizePuzzleGrid(table, currentModel.rows.length + 1);
+  }, 120);
+});
+
+/* ---------- verify (on demand) ----------
+   No live checking while typing — the user fills in as many boxes as
+   they like, in any order, at any pace, then presses Verify. Every
+   header and cell box is checked against the model in one pass.
+   Wrong answers are flagged but NOT cleared, so nothing vanishes on
+   you — you can see what you typed and fix it. */
+function verifyPuzzle(){
+  if(!currentModel) return;
+
+  const allInputs = puzzleArea.querySelectorAll("input.headerCell, input.cell");
+  for(const inp of allInputs){
+    if(inp.value === ""){
+      inp.classList.remove("correct", "incorrect");
+      continue;
+    }
+
+    let correctValue;
+    if(inp.classList.contains("cell")){
+      const i = +inp.dataset.i, j = +inp.dataset.j;
+      correctValue = currentModel.rows[i] * currentModel.cols[j];
+    } else {
+      const idx = +inp.dataset.idx;
+      correctValue = inp.dataset.axis === "row" ? currentModel.rows[idx] : currentModel.cols[idx];
+    }
+
+    if(+inp.value === correctValue){
+      inp.classList.remove("incorrect");
+      inp.classList.add("correct");
+    } else {
+      inp.classList.remove("correct");
+      inp.classList.add("incorrect");
+    }
+  }
+
+  checkPuzzleSolved();
+}
+
+/* ---------- check solved ---------- */
+function checkPuzzleSolved(){
+  if(puzzleCompleted || !currentModel) return;
+
+  const cellInputs = puzzleArea.querySelectorAll("input.cell");
+  for(const inp of cellInputs){
+    const i = +inp.dataset.i, j = +inp.dataset.j;
+    if(+inp.value !== currentModel.rows[i] * currentModel.cols[j]) return;
+  }
+  const headerInputs = puzzleArea.querySelectorAll("input.headerCell");
+  for(const inp of headerInputs){
+    const idx = +inp.dataset.idx;
+    const correctValue = inp.dataset.axis === "row" ? currentModel.rows[idx] : currentModel.cols[idx];
+    if(+inp.value !== correctValue) return;
+  }
+
+  puzzleCompleted = true;
+  launchConfetti();
+}
+
+/* ---------- confetti ---------- */
+function launchConfetti(){
+  const paper = puzzleArea.querySelector(".paper");
+  if(!paper) return;
+  const confetti = document.createElement("div");
+  confetti.style.position = "absolute";
+  confetti.style.top = "0"; confetti.style.left = "0";
+  confetti.style.width = "100%"; confetti.style.height = "100%";
+  confetti.style.pointerEvents = "none";
+  confetti.style.overflow = "hidden";
+  paper.appendChild(confetti);
+
+  for(let i = 0; i < 100; i++){
+    const span = document.createElement("span");
+    span.style.position = "absolute";
+    span.style.width = "6px"; span.style.height = "6px";
+    span.style.backgroundColor = `hsl(${Math.random()*360},70%,50%)`;
+    span.style.top = Math.random()*100+"%";
+    span.style.left = Math.random()*100+"%";
+    span.style.opacity = 0.85;
+    confetti.appendChild(span);
+    span.animate([
+      { transform:`translateY(0px) rotate(0deg)` },
+      { transform:`translateY(300px) rotate(${Math.random()*720}deg)` }
+    ], { duration:2000+Math.random()*1000, iterations:1, easing:"ease-out" });
+  }
+  setTimeout(() => confetti.remove(), 2500);
+}
+
+/* =====================================================================
+   PDF EXPORT — native pdf-lib drawing (no screenshotting)
+   ===================================================================== */
+const mm = v => v * 2.834645669; // mm -> pt
+
+// Page presets. margin/maxCell are tuned per size so small trims (A5, KDP 6x9) stay legible,
+// while still letting puzzles with fewer tables grow to fill the page rather than sitting
+// small in the middle of a slot.
+const PAGE_SIZES = {
+  a4:      { label:"A4",                     w:210,   h:297,   margin:12, maxCell:30, kdp:false },
+  a3:      { label:"A3",                     w:297,   h:420,   margin:15, maxCell:40, kdp:false },
+  a5:      { label:"A5",                     w:148,   h:210,   margin:8,  maxCell:24, kdp:false },
+  kdp6x9:  { label:"6×9in (KDP)",            w:152.4, h:228.6, margin:8,  maxCell:24, kdp:true  },
+};
+
+async function drawPuzzleBlock(page, font, fontBold, model, x0, y0, cellSize, showAnswers){
+  const { rows, cols, omitRowIdx, omitColIdx, cellBlanked } = model;
+  const k = rows.length;
+  const n = k + 1;
+
+  const { rgb } = PDFLib;
+  const rgbGrey = () => rgb(0.906, 0.894, 0.847);
+  const rgbBlack = () => rgb(0.27, 0.27, 0.27);
+  const rgbHeaderText = () => rgb(0.48, 0.12, 0.12);
+  const rgbBodyText = () => rgb(0.1, 0.1, 0.43);
+
+  function drawCell(rowDisp, colDisp, text, shaded){
+    const x = x0 + colDisp * cellSize;
+    const yTop = y0 + (n - rowDisp) * cellSize; // top edge y
+    const yBottom = yTop - cellSize;
+    if(shaded){
+      page.drawRectangle({ x, y: yBottom, width: cellSize, height: cellSize, color: rgbGrey() });
+    }
+    page.drawRectangle({ x, y: yBottom, width: cellSize, height: cellSize, borderColor: rgbBlack(), borderWidth: 0.6 });
+    if(text !== null && text !== ""){
+      const size = Math.min(cellSize * 0.42, 24);
+      const f = shaded ? fontBold : font;
+      const w = f.widthOfTextAtSize(text, size);
+      page.drawText(text, {
+        x: x + (cellSize - w) / 2,
+        y: yBottom + cellSize / 2 - size * 0.36,
+        size,
+        font: f,
+        color: shaded ? rgbHeaderText() : rgbBodyText(),
+      });
+    }
+  }
+
+  // corner
+  drawCell(0, 0, "x", true);
+  // column headers
+  cols.forEach((c, j) => {
+    const hidden = omitColIdx.has(j);
+    const text = (hidden && !showAnswers) ? "" : String(c);
+    drawCell(0, j + 1, text, true);
+  });
+  // row headers + data
+  rows.forEach((r, i) => {
+    const hiddenRow = omitRowIdx.has(i);
+    const rowText = (hiddenRow && !showAnswers) ? "" : String(r);
+    drawCell(i + 1, 0, rowText, true);
+
+    cols.forEach((c, j) => {
+      const blanked = cellBlanked[i][j];
+      const text = (blanked && !showAnswers) ? "" : String(r * c);
+      drawCell(i + 1, j + 1, text, false);
+    });
+  });
+
+  // thicker outer border
+  page.drawRectangle({
+    x: x0, y: y0, width: n * cellSize, height: n * cellSize,
+    borderColor: rgbBlack(), borderWidth: 1.4,
+  });
+}
+
+function computeSlots(perPage, pageW, pageH, margin, labelH){
+  const usableW = pageW - 2 * margin;
+  const usableH = pageH - 2 * margin;
+  const slots = [];
+  if(perPage === 1){
+    slots.push({ x:margin, yTop: pageH - margin, w:usableW, h:usableH });
+  } else if(perPage === 2){
+    const h = usableH / 2;
+    slots.push({ x:margin, yTop: pageH - margin, w:usableW, h });
+    slots.push({ x:margin, yTop: pageH - margin - h, w:usableW, h });
+  } else { // 4
+    const w = usableW / 2, h = usableH / 2;
+    slots.push({ x:margin,      yTop: pageH - margin,     w, h });
+    slots.push({ x:margin + w,  yTop: pageH - margin,     w, h });
+    slots.push({ x:margin,      yTop: pageH - margin - h, w, h });
+    slots.push({ x:margin + w,  yTop: pageH - margin - h, w, h });
+  }
+  return slots.map(s => ({ ...s, w: s.w - mm(4), h: s.h - mm(4) }));
+}
+
+/* =====================================================================
+   KDP BOOKLET EXPORT — 6×9in fixed page size, puzzles/answers-per-page
+   configurable (default 4 and 12), per-difficulty counts, start-number
+   offset, one difficulty per page for puzzle pages, alternating outer-edge
+   header, no in-app page numbers (assembler stamps those), no page-size
+   text in the header — ever.
+   ===================================================================== */
+const KDP_PUZZLE_NAME = "Times Tables";
+const KDP_LEVEL_NAMES = { 1:"Very Easy", 2:"Easy", 3:"Medium", 4:"Hard", 5:"Hardest" };
+const KDP_BOTTOM_RESERVE = mm(15); // clearance for the assembler's page-number stamp
+
+// Slot-grid layouts for common per-page counts. Portrait page, so rows >= cols.
+const KDP_PUZZLE_LAYOUTS = { 1:{cols:1,rows:1}, 2:{cols:1,rows:2}, 4:{cols:2,rows:2}, 6:{cols:2,rows:3} };
+const KDP_ANSWER_LAYOUTS = { 4:{cols:2,rows:2}, 6:{cols:2,rows:3}, 8:{cols:2,rows:4}, 9:{cols:3,rows:3}, 12:{cols:3,rows:4}, 16:{cols:4,rows:4} };
+
+// Generic grid of slots: nCols x nRows, with extra bottom clearance reserved.
+// marginTop should already include room for the page header text above the grid.
+function computeGridSlots(nCols, nRows, pageW, pageH, marginX, marginTop){
+  const usableW = pageW - 2 * marginX;
+  const usableH = pageH - marginTop - KDP_BOTTOM_RESERVE;
+  const cellW = usableW / nCols, cellH = usableH / nRows;
+  const slots = [];
+  for(let r = 0; r < nRows; r++){
+    for(let c = 0; c < nCols; c++){
+      slots.push({
+        x: marginX + c * cellW,
+        yTop: (pageH - marginTop) - r * cellH,
+        w: cellW - mm(4),
+        h: cellH - mm(4),
+      });
+    }
+  }
+  return slots;
+}
+
+// Header alignment: "auto" alternates by outer edge (odd section-page index = recto/right,
+// even = verso/left) — correct when this app's export stands alone. When compiling sections
+// from several apps into one book, a page's parity here won't match its parity in the final
+// book, so "left"/"centre"/"right" let Stephen force a fixed alignment instead. No page
+// number is drawn either way — the assembler stamps that later.
+// KDP_HEADER_RESERVE is the total vertical band, below the top-margin line, given over
+// to the running header. The header's baseline sits 11pt below that line, which keeps a
+// 9pt Helvetica's ascenders (~6.5pt) a safe ~4.5pt clear of the margin boundary — previously
+// the header was drawn ABOVE the margin line (inside the reserved trim clearance), which is
+// what KDP's checker was flagging.
+const KDP_HEADER_RESERVE = 16;
+function drawKdpHeader(page, font, pageIndexInSection, pageW, marginX, marginTop, headerText, align){
+  const size = 9;
+  const w = font.widthOfTextAtSize(headerText, size);
+  let x;
+  if(align === "left"){
+    x = marginX;
+  } else if(align === "right"){
+    x = pageW - marginX - w;
+  } else if(align === "centre"){
+    x = (pageW - w) / 2;
+  } else {
+    const isRecto = (pageIndexInSection % 2) === 1;
+    x = isRecto ? (pageW - marginX - w) : marginX;
+  }
+  page.drawText(headerText, { x, y: pageH_forHeader - marginTop - 11, size, font, color: PDFLib.rgb(0.25,0.25,0.25) });
+}
+let pageH_forHeader = 0; // set per-page in generateKdpBookletPDF before each drawKdpHeader call
+
+function readKdpLevelPlan(){
+  const startNumber = Math.max(1, +document.getElementById("kdpStartNumber").value || 1);
+  // plan[presetIdx] = { perPage, counts: { level: count } }
+  const plan = PRESETS.map(() => ({ perPage: 4, counts: {} }));
+  document.querySelectorAll(".kdp-plan-count").forEach(inp => {
+    plan[+inp.dataset.preset].counts[+inp.dataset.level] = Math.max(0, +inp.value || 0);
+  });
+  document.querySelectorAll(".kdp-plan-perpage").forEach(sel => {
+    plan[+sel.dataset.preset].perPage = +sel.value || 4;
+  });
+  return { startNumber, plan };
+}
+
+async function generateKdpBookletPDF(){
+  const { PDFDocument, StandardFonts } = PDFLib;
+
+  const { startNumber, plan } = readKdpLevelPlan();
+  const totalRequested = plan.reduce((sum, p) => sum + Object.values(p.counts).reduce((a,b) => a+b, 0), 0);
+  if(totalRequested === 0){
+    alert("Set at least one puzzle count for a table set / difficulty level.");
+    return;
+  }
+  const includeAnswers = document.getElementById("kdpIncludeAnswers").checked;
+
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
+
+  const sizePreset = PAGE_SIZES.kdp6x9;
+  const pageW = mm(sizePreset.w), pageH = mm(sizePreset.h);
+  const marginX = 30, marginTop = mm(sizePreset.margin); // 30pt: 3pt of buffer above the 27pt (0.375in) KDP gutter minimum, since content sitting exactly on the line was getting flagged
+  const labelH = mm(6);
+  const cellCap = mm(sizePreset.maxCell);
+  const headerAlign = document.getElementById("kdpHeaderAlign").value;
+
+  // Build the numbered puzzle plan: one difficulty group at a time, continuous numbering from startNumber.
+  let runningNum = startNumber;
+  const groups = []; // [{ level, items: [{num, model}] }]
+  PRESETS.forEach((preset, presetIdx) => {
+    const setNumber = presetIdx + 1;
+    const setPlan = plan[presetIdx];
+    for(let level = 1; level <= 5; level++){
+      const n = (setPlan && setPlan.counts[level]) || 0;
+      if(n === 0) continue;
+      const items = [];
+      for(let i = 0; i < n; i++){
+        const model = generateModel(preset.values, level, easyPlayEl.checked, shuffleRowsEl.checked, shuffleColsEl.checked);
+        items.push({ num: runningNum, model });
+        runningNum++;
+      }
+      groups.push({ setNumber, level, perPage: setPlan.perPage, items });
+    }
+  });
+
+  let sectionPageIdx = 0; // 1-based running count of pages in this export, for alternating header alignment
+
+  function headerFor(group, isAnswerKey){
+    return `${KDP_PUZZLE_NAME} — ${isAnswerKey ? "Answer Key" : `Set ${group.setNumber} — ${KDP_LEVEL_NAMES[group.level]}`}`;
+  }
+
+  const perPageAnswers = +document.getElementById("kdpAnswersPerPage").value;
+  const answerLayout = KDP_ANSWER_LAYOUTS[perPageAnswers] || { cols: Math.ceil(Math.sqrt(perPageAnswers)), rows: Math.ceil(perPageAnswers / Math.ceil(Math.sqrt(perPageAnswers))) };
+
+  async function drawPuzzlePages(){
+    // One difficulty level per page: a page's unused slots are left blank rather than
+    // spilling into the next level.
+    for(const group of groups){
+      const { items, perPage } = group;
+      const puzzleLayout = KDP_PUZZLE_LAYOUTS[perPage] || { cols: Math.ceil(Math.sqrt(perPage)), rows: Math.ceil(perPage / Math.ceil(Math.sqrt(perPage))) };
+      for(let i = 0; i < items.length; i += perPage){
+        sectionPageIdx++;
+        const page = doc.addPage([pageW, pageH]);
+        pageH_forHeader = pageH;
+        drawKdpHeader(page, font, sectionPageIdx, pageW, marginX, marginTop, headerFor(group, false), headerAlign);
+        const slots = computeGridSlots(puzzleLayout.cols, puzzleLayout.rows, pageW, pageH, marginX, marginTop + KDP_HEADER_RESERVE + labelH);
+        const chunk = items.slice(i, i + perPage);
+        for(let s = 0; s < chunk.length; s++){
+          const { num, model } = chunk[s];
+          const slot = slots[s];
+          const n = model.k + 1;
+          const availW = slot.w, availH = slot.h - labelH;
+          let cellSize = Math.min(availW / n, availH / n);
+          cellSize = Math.min(cellSize, cellCap);
+          const gridW = n * cellSize;
+          const x0 = slot.x + (slot.w - gridW) / 2;
+          // Centre the label+grid block vertically in the slot, instead of pinning it to the
+          // top — cellCap often makes the grid smaller than the slot, which was leaving all
+          // the leftover space stacked below it.
+          const vGap = Math.max(0, slot.h - (labelH + gridW));
+          const blockTop = slot.yTop - vGap / 2;
+          const yTop = blockTop - labelH;
+          const y0 = yTop - gridW;
+          page.drawText(`#${num}`, { x: slot.x, y: blockTop - mm(5), size: 9, font: fontBold, color: PDFLib.rgb(0.2,0.2,0.2) });
+          await drawPuzzleBlock(page, font, fontBold, model, x0, y0, cellSize, false);
+        }
+      }
+    }
+  }
+
+  async function drawAnswerPages(){
+    // Answers pack continuously at perPageAnswers-per-page — they are NOT
+    // broken per difficulty level, so a level with fewer than a full page's
+    // worth doesn't waste the rest of the page.
+    const allItems = groups.flatMap(g => g.items.map(item => ({ ...item, level: g.level })));
+    for(let i = 0; i < allItems.length; i += perPageAnswers){
+      sectionPageIdx++;
+      const page = doc.addPage([pageW, pageH]);
+      pageH_forHeader = pageH;
+      drawKdpHeader(page, font, sectionPageIdx, pageW, marginX, marginTop, headerFor(null, true), headerAlign);
+      const slots = computeGridSlots(answerLayout.cols, answerLayout.rows, pageW, pageH, marginX, marginTop + KDP_HEADER_RESERVE + labelH);
+      const chunk = allItems.slice(i, i + perPageAnswers);
+      for(let s = 0; s < chunk.length; s++){
+        const { num, model } = chunk[s];
+        const slot = slots[s];
+        const n = model.k + 1;
+        const availW = slot.w, availH = slot.h - labelH;
+        let cellSize = Math.min(availW / n, availH / n);
+        cellSize = Math.min(cellSize, cellCap);
+        const gridW = n * cellSize;
+        const x0 = slot.x + (slot.w - gridW) / 2;
+        const vGap = Math.max(0, slot.h - (labelH + gridW));
+        const blockTop = slot.yTop - vGap / 2;
+        const yTop = blockTop - labelH;
+        const y0 = yTop - gridW;
+        page.drawText(`#${num}`, { x: slot.x, y: blockTop - mm(4), size: 7, font: fontBold, color: PDFLib.rgb(0.2,0.2,0.2) });
+        await drawPuzzleBlock(page, font, fontBold, model, x0, y0, cellSize, true);
+      }
+    }
+  }
+
+  await drawPuzzlePages();
+  if(includeAnswers){
+    if(sectionPageIdx % 2 === 1){
+      // Puzzle pages ended on an odd page — add a blank filler so the Answer Key starts on an odd page too.
+      sectionPageIdx++;
+      doc.addPage([pageW, pageH]);
+    }
+    await drawAnswerPages();
+  }
+
+  const bytes = await doc.save();
+  const blob = new Blob([bytes], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const ts = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
+  a.href = url;
+  a.download = `Times-Tables-KDP-Booklet-${ts}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function handleGeneratePDF(){
+  if(typeof PDFLib === "undefined"){
+    alert("pdf-lib.min.js was not found. Place pdf-lib.min.js in the same folder as this file, then try again.");
+    return;
+  }
+  document.getElementById("freezeOverlay").style.display = "flex";
+  await new Promise(r => setTimeout(r, 20));
+  try{
+    const sizeKey = document.getElementById("pageSize").value;
+    if(sizeKey === "kdp6x9"){
+      await generateKdpBookletPDF();
+    } else {
+      await generatePDF({ skipFreeze: true });
+    }
+  } finally {
+    document.getElementById("freezeOverlay").style.display = "none";
+  }
+}
+
+async function generatePDF(opts){
+  opts = opts || {};
+  if(typeof PDFLib === "undefined"){
+    alert("pdf-lib.min.js was not found. Place pdf-lib.min.js in the same folder as this file, then try again.");
+    return;
+  }
+  const { PDFDocument, StandardFonts } = PDFLib;
+
+  if(!opts.skipFreeze){
+    document.getElementById("freezeOverlay").style.display = "flex";
+    await new Promise(r => setTimeout(r, 20));
+  }
+
+  try{
+    const selected = getSelectedTables();
+    if(selected.length < 4){
+      alert("You must choose at least 4 Times Tables!");
+      return;
+    }
+
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
+
+    const sizeKey = document.getElementById("pageSize").value;
+    const sizePreset = PAGE_SIZES[sizeKey];
+    const pageW = mm(sizePreset.w), pageH = mm(sizePreset.h);
+    const margin = mm(sizePreset.margin), labelH = mm(sizePreset.margin < 10 ? 6 : 8);
+    const cellCap = mm(sizePreset.maxCell);
+    const perPage = +document.getElementById("perPage").value;
+    const includeAnswers = document.getElementById("includeAnswers").checked;
+
+    const N = +document.getElementById("numPuzzles").value;
+    const mode = document.querySelector("input[name=pdfMode]:checked").value;
+
+    let plan = [];
+    if(mode === "single"){
+      const lvl = +difficultyEl.value;
+      for(let i = 0; i < N; i++) plan.push(lvl);
+    } else {
+      for(let level = 1; level <= 5; level++){
+        for(let i = 0; i < N; i++) plan.push(level);
+      }
+    }
+
+    const models = plan.map(level => generateModel(
+      selected, level, easyPlayEl.checked, shuffleRowsEl.checked, shuffleColsEl.checked
+    ));
+
+    async function layoutPass(showAnswers){
+      let page = doc.addPage([pageW, pageH]);
+      let slots = computeSlots(perPage, pageW, pageH, margin, labelH);
+      let slotIdx = perPage;
+
+      for(let m = 0; m < models.length; m++){
+        if(slotIdx >= perPage){
+          page = doc.addPage([pageW, pageH]);
+          slots = computeSlots(perPage, pageW, pageH, margin, labelH);
+          slotIdx = 0;
+        }
+        const slot = slots[slotIdx];
+        const model = models[m];
+        const n = model.k + 1;
+        const availW = slot.w, availH = slot.h - labelH;
+        let cellSize = Math.min(availW / n, availH / n);
+        cellSize = Math.min(cellSize, cellCap);
+
+        const gridW = n * cellSize;
+        const x0 = slot.x + (slot.w - gridW) / 2;
+        const yTop = slot.yTop - labelH;
+        const y0 = yTop - gridW; // bottom-left corner of grid
+
+        // label
+        const label = `${showAnswers ? "Answer — " : ""}Puzzle ${m + 1}  ·  Level ${model.diffLevel}  ·  Tables: ${model.selected.join(", ")}`;
+        page.drawText(label, { x: slot.x, y: slot.yTop - mm(5), size: 8, font, color: PDFLib.rgb(0.2, 0.2, 0.2) });
+
+        await drawPuzzleBlock(page, font, fontBold, model, x0, y0, cellSize, showAnswers);
+        slotIdx++;
+      }
+    }
+
+    await layoutPass(false);
+    if(includeAnswers) await layoutPass(true);
+
+    const bytes = await doc.save();
+    const blob = new Blob([bytes], { type: "application/pdf" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const ts = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
+    a.href = url;
+    a.download = `Tables-Puzzle-Pack-${ts}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+
+  } finally {
+    if(!opts.skipFreeze) document.getElementById("freezeOverlay").style.display = "none";
+  }
+}
+
+/* =====================================================================
+   Student timer
+   ===================================================================== */
+const toggleTimerBtn = document.getElementById("toggleTimer");
+const timerDisplay = document.getElementById("timerDisplay");
+
+toggleTimerBtn.onclick = () => {
+  if(timerRunning){
+    clearInterval(timerInterval); timerRunning = false;
+    toggleTimerBtn.textContent = "Start Timer";
+  } else {
+    timerInterval = setInterval(() => { elapsedTime++; updateTimerDisplay(); }, 1000);
+    timerRunning = true;
+    toggleTimerBtn.textContent = "Stop Timer";
+  }
+};
+function updateTimerDisplay(){ timerDisplay.textContent = `Time: ${elapsedTime}s`; }
+
+/* init */
+newPuzzle();
+</script>
+</body>
+</html>
