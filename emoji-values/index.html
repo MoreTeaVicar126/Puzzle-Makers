@@ -303,6 +303,11 @@
       <label for="startNumber">Start numbering at #</label>
       <input type="number" id="startNumber" min="1" value="1" style="width:70px;">
     </div>
+    <div class="control">
+      <label for="classSetDiff">Class set (quick setting)</label>
+      <select id="classSetDiff"><option value="easy">Easy</option><option value="medium">Medium</option></select>
+    </div>
+    <button id="classSetBtn" class="secondary" type="button" title="A4, 4 per page, 32 pages, one difficulty, no cover, answers at the back">32 A4 worksheets</button>
     <button id="exportPdf" class="secondary">Download PDF (n-up)</button>
   </div>
   <div class="export-row">
@@ -1677,6 +1682,21 @@ document.getElementById('k').addEventListener('change', () => {
 document.getElementById('generate').addEventListener('click', generateAndRender);
 document.getElementById('showSolution').addEventListener('click', toggleSolution);
 generateAndRender();
+
+// Class set quick setting: 32 A4 pages, 4 per page, one difficulty, no cover, answers at the back.
+document.getElementById('classSetBtn').addEventListener('click', () => {
+  const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
+  const copies = document.getElementById('copiesPerSheet');
+  if (![...copies.options].some(o => o.value === '128')) copies.add(new Option('128', '128'));
+  set('tier', document.getElementById('classSetDiff').value);
+  set('paperSize', 'A4');
+  set('copiesPerSheet', '128');
+  set('perPage', '4');
+  set('answersPerPage', '12');
+  document.getElementById('includeCover').checked = false;
+  document.getElementById('includeAnswers').checked = true;
+  document.getElementById('exportPdf').click();
+});
 </script>
 </body>
 </html>

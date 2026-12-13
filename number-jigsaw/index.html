@@ -364,6 +364,15 @@
 
   <div class="kdp-row-actions">
     <div class="kdp-start-num">
+      <label for="classSetDiff">Class set (quick setting)</label>
+      <select id="classSetDiff"><option value="easy">Easy (4&times;4)</option><option value="medium">Medium (6&times;6)</option></select>
+    </div>
+    <button id="classSetBtn" type="button">32 A4 worksheets</button>
+  </div>
+  <div class="kdp-info">One click: A4, 2 per page, 32 pages of the chosen difficulty (64 different puzzles), no cover page, answers at the back.</div>
+
+  <div class="kdp-row-actions">
+    <div class="kdp-start-num">
       <label for="a4StartNum">Start numbering at</label>
       <input type="number" id="a4StartNum" value="1" min="1">
     </div>
@@ -1395,6 +1404,20 @@ document.getElementById('a4GenerateBtn').addEventListener('click', async () => {
     document.getElementById('a4Status').textContent = 'Error: ' + err.message;
   }
   btn.disabled = false;
+});
+
+// Class set quick setting: 32 A4 pages, 2-up, one difficulty, no cover, answers at the back.
+document.getElementById('classSetBtn').addEventListener('click', () => {
+  const easy = document.getElementById('classSetDiff').value === 'easy';
+  document.querySelector('input[name="a4Mode"][value="classset"]').checked = true;
+  document.querySelector('input[name="a4Mode"][value="classset"]').dispatchEvent(new Event('change', { bubbles: true }));
+  document.getElementById('a4Levels').innerHTML = '';
+  addLevelRow('a4Levels', a4UpdateInfo, easy
+    ? { n: 2, mode: '2up', diffname: 'Easy', min: 1, max: 9, count: 64 }
+    : { n: 3, mode: '2up', diffname: 'Medium', min: 10, max: 30, count: 64 });
+  document.getElementById('a4Paper').value = 'a4';
+  document.getElementById('a4IncludeCover').checked = false;
+  document.getElementById('a4GenerateBtn').click();
 });
 </script>
 </body>

@@ -378,6 +378,14 @@
         <div style="font-size:.8rem; opacity:.75;">A separate, unnumbered page at the front. Worksheets still start at page 1; switch it off and the first page is the first worksheet.</div>
       </div>
 
+      <div class="field">
+        <label for="classSetDiff">Class set (quick setting)</label>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <select id="classSetDiff"><option value="easy">Easy</option><option value="medium">Medium</option></select>
+          <button class="btn-secondary" id="classSetBtn" type="button">32 A4 worksheets</button>
+        </div>
+        <div style="font-size:.8rem; opacity:.75;">One click: A4, 6 per page, 32 different worksheets of the chosen difficulty, no cover page. Downloads the worksheets, then a separate answers PDF.</div>
+      </div>
       <button class="btn-primary" id="generateBtn">Generate Puzzles</button>
       <button class="btn-secondary" id="downloadPuzzlesBtn" disabled>Download Puzzle PDF</button>
       <button class="btn-secondary" id="downloadAnswersBtn" disabled>Download Answer Sheet PDF (separate booklet)</button>
@@ -1732,6 +1740,25 @@ function addHowToCover(doc, font, boldFont, rgb, opts) {
   });
 
 })();
+
+// Class set quick setting: 32 A4 worksheets, 6 per page, one difficulty, no cover; worksheets then answers PDFs.
+document.getElementById('classSetBtn').addEventListener('click', async () => {
+  const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
+  set('difficulty', document.getElementById('classSetDiff').value);
+  set('worksheets', '32');
+  set('puzzlesPerPage', '6');
+  set('solutionsPerPage', '20');
+  set('pyrPaper', 'a4');
+  document.getElementById('mixedDifficulty').checked = false;
+  document.getElementById('pyrIncludeCover').checked = false;
+  document.getElementById('generateBtn').click();
+  const pz = document.getElementById('downloadPuzzlesBtn'), an = document.getElementById('downloadAnswersBtn');
+  await new Promise(r => setTimeout(r, 300));
+  for (let i = 0; i < 400 && pz.disabled; i++) await new Promise(r => setTimeout(r, 250));
+  pz.click();
+  await new Promise(r => setTimeout(r, 1500));
+  an.click();
+});
 </script>
 </body>
 </html>

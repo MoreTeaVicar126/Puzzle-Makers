@@ -222,6 +222,14 @@
       <textarea id="instructionsText" placeholder="Leave blank to use the default rules text."></textarea>
     </div>
 
+    <div class="field" id="classSetRow">
+      <label for="classSetDiff">Class set (quick setting)</label>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <select id="classSetDiff"><option value="easy">Easy</option><option value="medium">Medium</option></select>
+        <button id="classSetBtn" type="button">32 A4 worksheets</button>
+      </div>
+      <div class="hint">One click: A4, 6 per page, 32 pages of the chosen difficulty (192 different puzzles), no cover page, answers at the back.</div>
+    </div>
     <button id="generateBtn">Generate Puzzles</button>
     <div id="progressWrap">
       <div id="progressTrack"><div id="progressBar"></div></div>
@@ -2139,6 +2147,22 @@ self.onmessage = function (ev) {
   }
 })();
 
+
+// Class set quick setting: 32 A4 pages, 6 per page, one difficulty, no cover, answers at the back.
+document.getElementById('classSetBtn').addEventListener('click', async () => {
+  const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
+  set('difficulty', document.getElementById('classSetDiff').value);
+  set('pageSize', 'A4');
+  set('puzzleCount', '192');
+  set('puzzlesPerPage', '6');
+  set('answersPerPage', '12');
+  document.getElementById('includeCover').checked = false;
+  document.getElementById('generateBtn').click();
+  const book = document.getElementById('bookletBtn');
+  await new Promise(r => setTimeout(r, 300));
+  for (let i = 0; i < 600 && book.disabled; i++) await new Promise(r => setTimeout(r, 250));
+  book.click(); // booklet = worksheets followed by the answer pages
+});
 </script>
 
 </body>

@@ -469,6 +469,12 @@
         <div class="export-field"><label for="exportCountExpert">Expert</label><input type="number" id="exportCountExpert" value="0" min="0" max="200"></div>
       </div>
       <div class="export-row">
+        <div class="export-field">
+          <label for="classSetDiff">Class set (quick setting)</label>
+          <select id="classSetDiff"><option value="easy">Easy</option><option value="medium">Medium</option></select>
+        </div>
+        <button id="classSetBtn" type="button">32 A4 worksheets</button>
+        <span style="font-size:.8rem; opacity:.75; width:100%;">One click: A4, one difficulty, 32 pages (6 per page on 6&times;6 grids, otherwise 8&times;8 grids at 4 per page), no cover page, answers at the back.</span>
         <button class="primary" id="exportBookletBtn">Export Booklet</button>
       </div>
       <div class="export-progress-wrap" id="exportProgressWrap">
@@ -2043,6 +2049,21 @@ function addHowToCover(doc, font, boldFont, rgb, opts) {
   // Kick off with a puzzle on load
   requestNewPuzzle();
 })();
+
+// Class set quick setting: 32 A4 pages, one difficulty, no cover, answers at the back.
+document.getElementById('classSetBtn').addEventListener('click', () => {
+  const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
+  // 10x10 grids are slow to generate in bulk, so the class set uses 8x8 unless 6x6 is already chosen.
+  if (document.getElementById('exportFleetSelect').value === 'classic10') set('exportFleetSelect', 'small8');
+  const perPage = document.getElementById('exportFleetSelect').value === 'small6' ? 6 : 4;
+  set('exportPageSize', 'A4');
+  set('exportSingleDifficulty', document.getElementById('classSetDiff').value);
+  set('exportPuzzlesPerPage', String(perPage));
+  set('exportSingleCount', String(32 * perPage));
+  set('exportAnswersPerPage', '12');
+  document.getElementById('exportIncludeCover').checked = false;
+  document.getElementById('exportBookletBtn').click();
+});
 </script>
 
 </body>

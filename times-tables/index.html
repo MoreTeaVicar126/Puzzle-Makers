@@ -276,6 +276,13 @@
         <label><input type="checkbox" id="kdpIncludeAnswers" checked>Include answer key pages</label>
       </div>
 
+      <div style="margin:10px 0;">
+        <label>Class set (quick setting):
+          <select id="classSetDiff"><option value="2">Easy</option><option value="3">Medium</option></select>
+        </label>
+        <button class="primary" id="classSetBtn" type="button">32 A4 worksheets</button>
+        <div class="hint">One click: A4, 4 per page, 32 pages of the chosen difficulty (128 different puzzles), no cover page, answers at the back.</div>
+      </div>
       <br>
       <button class="primary" onclick="handleGeneratePDF()">Generate PDF</button>
     </div>
@@ -1388,6 +1395,19 @@ function updateTimerDisplay(){ timerDisplay.textContent = `Time: ${elapsedTime}s
 
 /* init */
 newPuzzle();
+
+// Class set quick setting: 32 A4 pages, 4 per page, one difficulty, no cover, answers at the back.
+document.getElementById('classSetBtn').addEventListener('click', () => {
+  const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
+  document.querySelector('input[name="pdfMode"][value="single"]').checked = true;
+  set('difficulty', document.getElementById('classSetDiff').value);
+  set('pageSize', 'a4');
+  set('perPage', '4');
+  set('numPuzzles', '128');
+  document.getElementById('includeAnswers').checked = true;
+  document.getElementById('includeCover').checked = false;
+  handleGeneratePDF();
+});
 </script>
 </body>
 </html>

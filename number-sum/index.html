@@ -233,6 +233,13 @@
     </label>
     <label style="display:flex; align-items:center; gap:6px;"><input type="checkbox" id="pdfIncludeCover" checked> Include cover page ("How to Solve Number Sum Puzzles")</label>
     <div class="hint">A separate, unnumbered page at the front. Puzzles still start at page 1; switch it off and the first page is the first puzzle.</div>
+    <label>Class set (quick setting)
+      <span style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <select id="classSetDiff"><option value="easy">Easy</option><option value="medium">Medium</option></select>
+        <button id="classSetBtn" type="button">32 A4 worksheets</button>
+      </span>
+    </label>
+    <div class="hint">One click: A4, 6 per page, 32 pages of the chosen difficulty (192 different puzzles), no cover page, answers at the back. Uses the grid sizes listed above.</div>
     <button id="exportBtn">Download PDF booklet</button>
     <div class="hint">Includes a matching answer-key section at the end. Every puzzle is checked for a unique solution before it's included.</div>
   </section>
@@ -1179,6 +1186,17 @@ global.NumberSumPDF = { buildPdf, buildKdpPdf, drawGrid, PAGE_SIZES, KDP_PAGE_SI
   newPuzzle();
 })();
 
+
+// Class set quick setting: 32 A4 pages, 6 per page, one difficulty, no cover, answers at the back.
+document.getElementById('classSetBtn').addEventListener('click', () => {
+  const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
+  set('pdfDifficulty', document.getElementById('classSetDiff').value);
+  set('pageSize', 'A4');
+  set('nUp', '6');
+  set('pdfCount', '192');
+  document.getElementById('pdfIncludeCover').checked = false;
+  document.getElementById('exportBtn').click();
+});
 </script>
 </body>
 </html>
