@@ -199,6 +199,8 @@
     <label><input type="radio" name="mode" value="teacher">Teacher</label>
 
     <div id="teacherControls" style="display:none;margin-top:8px;">
+      <label style="display:block;margin-bottom:6px;"><input type="checkbox" id="includeCover" checked>Include cover page ("How to Solve Times Tables Puzzles")</label>
+      <div class="hint" style="margin-bottom:8px;">A separate, unnumbered page at the front. Puzzles still start at page 1; switch it off and the first page is the first puzzle.</div>
       <label>Page size:
         <select id="pageSize">
           <option value="a3">A3</option>
@@ -825,6 +827,125 @@ const PAGE_SIZES = {
   kdp6x9:  { label:"6×9in (KDP)",            w:152.4, h:228.6, margin:8,  maxCell:24, kdp:true  },
 };
 
+/* ---- How-to-solve cover page (shared pattern; self-contained copy) ---- */
+function coverWrap(text, font, size, maxW) {
+  const words = String(text).split(/\s+/); const lines = []; let cur = '';
+  for (const w of words) {
+    const trial = cur ? cur + ' ' + w : w;
+    if (font.widthOfTextAtSize(trial, size) <= maxW || !cur) cur = trial; else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur); return lines;
+}
+// Generic text grid for worked examples. cell(r,c) -> {t, bold, fill(0-1 grey)} or null.
+function coverDrawGrid(page, font, boldFont, rgb, o) {
+  const cs = o.size / Math.max(o.rows, o.cols), gw = cs * o.cols, gh = cs * o.rows;
+  const ox = o.x + (o.size - gw) / 2, oy = o.y + (o.size - gh) / 2, K = rgb(0, 0, 0);
+  for (let r = 0; r < o.rows; r++) for (let c = 0; c < o.cols; c++) {
+    const d = o.cell(r, c) || {}; const cx = ox + c * cs, cy = oy + gh - (r + 1) * cs;
+    if (d.fill !== undefined) page.drawRectangle({ x: cx, y: cy, width: cs, height: cs, color: rgb(d.fill, d.fill, d.fill) });
+    if (d.t !== undefined && d.t !== '') {
+      const f = d.bold ? boldFont : font, fs = Math.min(cs * (d.small ? 0.3 : 0.5), 18 * (o.size / 150 > 1 ? o.size / 150 : 1));
+      const w = f.widthOfTextAtSize(String(d.t), fs);
+      page.drawText(String(d.t), { x: cx + (cs - w) / 2, y: cy + (cs - fs) / 2 + fs * 0.15, size: fs, font: f, color: K });
+    }
+  }
+  const bc = o.boxCols || o.cols, br = o.boxRows || o.rows;
+  for (let i = 1; i < o.cols; i++) page.drawLine({ start: { x: ox + i * cs, y: oy }, end: { x: ox + i * cs, y: oy + gh }, thickness: i % bc === 0 ? 1.8 : 0.7, color: K });
+  for (let i = 1; i < o.rows; i++) page.drawLine({ start: { x: ox, y: oy + gh - i * cs }, end: { x: ox + gw, y: oy + gh - i * cs }, thickness: i % br === 0 ? 1.8 : 0.7, color: K });
+  page.drawRectangle({ x: ox, y: oy, width: gw, height: gh, borderColor: K, borderWidth: 2.4 });
+  return { ox, oy, cs, gw, gh };
+}
+// opts: {pageW,pageH,heading,subtitle,intro,rules[],hints[],examples:[{caption,draw(page,x,y,size)}]}
+function addHowToCover(doc, font, boldFont, rgb, opts) {
+  const { pageW, pageH } = opts, K = rgb(0, 0, 0);
+  const page = doc.addPage([pageW, pageH]);
+  const mx = Math.max(40, pageW * 0.09), my = Math.max(40, pageH * 0.06);
+  const area = { x: mx, y: my, width: pageW - 2 * mx, height: pageH - 2 * my };
+  const base = Math.max(0.8, Math.min(1.8, area.width / 480));
+  const exs = opts.examples || [];
+  let plan, fs;
+  for (fs = 11 * base; fs >= 7; fs -= 0.5) {
+    const lh = fs * 1.35, indent = fs * 1.6, blocks = []; let h = 0;
+    const add = (t, ind, bullet) => { const lines = coverWrap(t, font, fs, area.width - ind); blocks.push({ lines, ind, bullet }); h += lines.length * lh + lh * 0.45; };
+    const titleSize = Math.min(26 * base, fs * 2.4);
+    const titleLines = coverWrap(opts.heading, boldFont, titleSize, area.width);
+    const headH = titleLines.length * titleSize * 1.15 + (opts.subtitle ? fs * 1.6 : 0) + fs * 0.8;
+    if (opts.intro) add(opts.intro, 0, null);
+    const gap = lh * 1.5; h += gap;
+    opts.rules.forEach((t, i) => add(t, indent, (i + 1) + '.'));
+    if (opts.hints && opts.hints.length) { h += gap; opts.hints.forEach((t) => add(t, indent, '-')); }
+    const capH = exs.length ? lh * 1.6 : 0;
+    const n = Math.max(1, exs.length);
+    const gridSize = exs.length ? Math.min(area.height - headH - h - capH - fs * 2, (area.width - fs * 2 * n) / n, 210 * base) : 0;
+    plan = { fs, lh, indent, blocks, titleSize, titleLines, headH, gap, gridSize };
+    if (!exs.length || gridSize >= 90 * Math.min(base, 1.2)) break;
+  }
+  fs = plan.fs; const { lh, blocks, titleSize, titleLines, gap, gridSize } = plan;
+  let y = area.y + area.height;
+  for (const line of titleLines) { y -= titleSize * 1.15; page.drawText(line, { x: area.x, y: y + titleSize * 0.2, size: titleSize, font: boldFont, color: K }); }
+  y -= fs * 0.4;
+  if (opts.subtitle) { y -= fs * 1.2; page.drawText(opts.subtitle, { x: area.x, y, size: fs, font, color: K }); }
+  y -= fs * 0.4; page.drawLine({ start: { x: area.x, y }, end: { x: area.x + area.width, y }, thickness: 1, color: K }); y -= lh;
+  const drawBlock = (b) => { b.lines.forEach((line, i) => { y -= lh;
+      if (i === 0 && b.bullet) page.drawText(b.bullet, { x: area.x + (b.bullet === '-' ? fs * 0.5 : 0), y, size: fs, font: boldFont, color: K });
+      page.drawText(line, { x: area.x + b.ind, y, size: fs, font, color: K }); }); y -= lh * 0.45; };
+  let bi = 0;
+  if (opts.intro) drawBlock(blocks[bi++]);
+  y -= lh * 0.3; page.drawText('The rules', { x: area.x, y: y - lh * 0.6, size: fs * 1.2, font: boldFont, color: K }); y -= gap * 0.8;
+  opts.rules.forEach(() => drawBlock(blocks[bi++]));
+  if (opts.hints && opts.hints.length) {
+    y -= lh * 0.2; page.drawText('Hints', { x: area.x, y: y - lh * 0.6, size: fs * 1.2, font: boldFont, color: K }); y -= gap * 0.8;
+    opts.hints.forEach(() => drawBlock(blocks[bi++]));
+  }
+  if (exs.length) {
+    const n = exs.length, g = Math.max(fs * 2, (area.width - n * gridSize) / (n + 1));
+    const capY = y - lh * 0.8, gy = capY - fs * 0.8 - gridSize;
+    exs.forEach((e, i) => {
+      const gx = area.x + g + i * (gridSize + g);
+      const w = boldFont.widthOfTextAtSize(e.caption, fs);
+      page.drawText(e.caption, { x: gx + (gridSize - w) / 2, y: capY, size: fs, font: boldFont, color: K });
+      e.draw(page, gx, gy, gridSize);
+    });
+  }
+  return page;
+}
+/* ---- end cover page ---- */
+
+// Worked example for the cover page (a real level-2 puzzle from this app's generator).
+const COVER_TT = {"rows":[4,6,5,7,3,2],"cols":[2,3,4,6,5,7],"omitRow":[0],"omitCol":[1],"blank":[[false,false,true,false,true,true],[false,true,true,false,false,false],[false,false,true,true,false,false],[false,false,false,false,false,false],[false,false,true,false,false,true],[false,false,false,false,false,true]]};
+
+function addTimesTablesCover(doc, font, fontBold, pageW, pageH){
+  const model = {
+    rows: COVER_TT.rows, cols: COVER_TT.cols,
+    omitRowIdx: new Set(COVER_TT.omitRow), omitColIdx: new Set(COVER_TT.omitCol),
+    cellBlanked: COVER_TT.blank,
+  };
+  const grid = (showAnswers) => (page, x, y, size) => {
+    const n = model.rows.length + 1;
+    drawPuzzleBlock(page, font, fontBold, model, x, y, size / n, showAnswers);
+  };
+  addHowToCover(doc, font, fontBold, PDFLib.rgb, {
+    pageW, pageH,
+    heading: 'How to Solve Times Tables Puzzles',
+    intro: 'Each puzzle is a times table grid with some numbers missing. Your job is to fill in every blank square.',
+    rules: [
+      'The grey squares along the top and down the left are the headers. Each white square holds the row header multiplied by the column header.',
+      'The same set of numbers is used along the top and down the side, but usually in a different order.',
+      'Some of the headers are blank too. Use the numbers you can see to work out what they must be.',
+    ],
+    hints: [
+      'Start with a white square where you know the product and one header. Divide to find the other header.',
+      'A missing header must be one of the numbers that is missing from the opposite edge of the grid.',
+      'Some products give a clue straight away: 42 can only be 6 x 7, for example.',
+      'Once a header is known, every blank in its row or column can be filled in.',
+    ],
+    examples: [
+      { caption: 'Example puzzle', draw: grid(false) },
+      { caption: 'Solution', draw: grid(true) },
+    ],
+  });
+}
+
 async function drawPuzzleBlock(page, font, fontBold, model, x0, y0, cellSize, showAnswers){
   const { rows, cols, omitRowIdx, omitColIdx, cellBlanked } = model;
   const k = rows.length;
@@ -1000,6 +1121,8 @@ async function generateKdpBookletPDF(){
 
   const sizePreset = PAGE_SIZES.kdp6x9;
   const pageW = mm(sizePreset.w), pageH = mm(sizePreset.h);
+  // Optional cover page: its own section at the front (sectionPageIdx below counts puzzle pages only).
+  if(document.getElementById("includeCover").checked) addTimesTablesCover(doc, font, fontBold, pageW, pageH);
   const marginX = 30, marginTop = mm(sizePreset.margin); // 30pt: 3pt of buffer above the 27pt (0.375in) KDP gutter minimum, since content sitting exactly on the line was getting flagged
   const labelH = mm(6);
   const cellCap = mm(sizePreset.maxCell);
@@ -1169,6 +1292,8 @@ async function generatePDF(opts){
     const sizeKey = document.getElementById("pageSize").value;
     const sizePreset = PAGE_SIZES[sizeKey];
     const pageW = mm(sizePreset.w), pageH = mm(sizePreset.h);
+    // Optional cover page: its own section at the front, so the first puzzle page is still page 1.
+    if(document.getElementById("includeCover").checked) addTimesTablesCover(doc, font, fontBold, pageW, pageH);
     const margin = mm(sizePreset.margin), labelH = mm(sizePreset.margin < 10 ? 6 : 8);
     const cellCap = mm(sizePreset.maxCell);
     const perPage = +document.getElementById("perPage").value;
@@ -1192,7 +1317,7 @@ async function generatePDF(opts){
     ));
 
     async function layoutPass(showAnswers){
-      let page = doc.addPage([pageW, pageH]);
+      let page = null; // pages are added as slots fill (an eager first addPage left a blank page)
       let slots = computeSlots(perPage, pageW, pageH, margin, labelH);
       let slotIdx = perPage;
 
