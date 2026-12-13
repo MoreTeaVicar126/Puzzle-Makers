@@ -271,7 +271,7 @@
     <label style="display:flex; align-items:center; gap:6px;"><input type="checkbox" id="kdpIncludeCover" checked> Include cover page ("How to Solve Number Sum Puzzles")</label>
     <div class="hint">A separate, unnumbered page at the front. Puzzles still start at page 1; switch it off and the first page is the first puzzle.</div>
     <button id="kdpExportBtn">Download KDP PDF</button>
-    <div class="hint">6&times;9in trim, no page numbers (the booklet-assembler stamps those), running header alternates to the outer edge, one difficulty+size level per page on the puzzle side, answers pack continuously across levels.</div>
+    <div class="hint">6&times;9in trim, no page numbers (the Puzzle Book Assembler stamps those), running header alternates to the outer edge, one difficulty+size level per page on the puzzle side, answers pack continuously across levels.</div>
   </section>
 
 </div>
@@ -836,7 +836,7 @@ const KDP_TAG_GAP = 6; // gap between the "#N" tag and the grid below it
 /**
  * Build a KDP-ready PDF for this series: 6x9in trim, running page-level
  * header aligned to the outer edge (right on recto/odd pages, left on
- * verso/even pages), no in-app page numbers (the booklet-assembler stamps
+ * verso/even pages), no in-app page numbers (the Puzzle Book Assembler stamps
  * those), a wide bottom margin left clear for that stamp, small "#N" tags
  * instead of a per-puzzle header bar, and one difficulty+size "level" per
  * page on the puzzle side (a new page starts for each level, even if the
