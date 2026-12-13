@@ -303,6 +303,11 @@
     </div>
 
     <div class="field">
+      <label style="display:flex; align-items:center; gap:6px; text-transform:none;"><input type="checkbox" id="includeCover" checked> Include cover page ("How to Solve Number Grid Puzzles")</label>
+      <div style="font-size:.8rem; opacity:.75;">A separate, unnumbered page at the front. Puzzles still start at page 1; switch it off and the first page is the first puzzle.</div>
+    </div>
+
+    <div class="field">
       <label for="nUpSelect">Puzzles per page</label>
       <select id="nUpSelect">
         <option value="1">1-up</option>
@@ -768,6 +773,123 @@
   // difficultyCounts: array like [{difficulty:'Very Easy', count:5}, ...] in
   // the order they should appear (easiest first by convention).
   // Returns { pdfBytes, puzzleLog } where puzzleLog is metadata for debugging.
+/* ---- How-to-solve cover page (shared pattern; self-contained copy) ---- */
+function coverWrap(text, font, size, maxW) {
+  const words = String(text).split(/\s+/); const lines = []; let cur = '';
+  for (const w of words) {
+    const trial = cur ? cur + ' ' + w : w;
+    if (font.widthOfTextAtSize(trial, size) <= maxW || !cur) cur = trial; else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur); return lines;
+}
+// Generic text grid for worked examples. cell(r,c) -> {t, bold, fill(0-1 grey)} or null.
+function coverDrawGrid(page, font, boldFont, rgb, o) {
+  const cs = o.size / Math.max(o.rows, o.cols), gw = cs * o.cols, gh = cs * o.rows;
+  const ox = o.x + (o.size - gw) / 2, oy = o.y + (o.size - gh) / 2, K = rgb(0, 0, 0);
+  for (let r = 0; r < o.rows; r++) for (let c = 0; c < o.cols; c++) {
+    const d = o.cell(r, c) || {}; const cx = ox + c * cs, cy = oy + gh - (r + 1) * cs;
+    if (d.fill !== undefined) page.drawRectangle({ x: cx, y: cy, width: cs, height: cs, color: rgb(d.fill, d.fill, d.fill) });
+    if (d.t !== undefined && d.t !== '') {
+      const f = d.bold ? boldFont : font, fs = Math.min(cs * (d.small ? 0.3 : 0.5), 18 * (o.size / 150 > 1 ? o.size / 150 : 1));
+      const w = f.widthOfTextAtSize(String(d.t), fs);
+      page.drawText(String(d.t), { x: cx + (cs - w) / 2, y: cy + (cs - fs) / 2 + fs * 0.15, size: fs, font: f, color: K });
+    }
+  }
+  const bc = o.boxCols || o.cols, br = o.boxRows || o.rows;
+  for (let i = 1; i < o.cols; i++) page.drawLine({ start: { x: ox + i * cs, y: oy }, end: { x: ox + i * cs, y: oy + gh }, thickness: i % bc === 0 ? 1.8 : 0.7, color: K });
+  for (let i = 1; i < o.rows; i++) page.drawLine({ start: { x: ox, y: oy + gh - i * cs }, end: { x: ox + gw, y: oy + gh - i * cs }, thickness: i % br === 0 ? 1.8 : 0.7, color: K });
+  page.drawRectangle({ x: ox, y: oy, width: gw, height: gh, borderColor: K, borderWidth: 2.4 });
+  return { ox, oy, cs, gw, gh };
+}
+// opts: {pageW,pageH,heading,subtitle,intro,rules[],hints[],examples:[{caption,draw(page,x,y,size)}]}
+function addHowToCover(doc, font, boldFont, rgb, opts) {
+  const { pageW, pageH } = opts, K = rgb(0, 0, 0);
+  const page = doc.addPage([pageW, pageH]);
+  const mx = Math.max(40, pageW * 0.09), my = Math.max(40, pageH * 0.06);
+  const area = { x: mx, y: my, width: pageW - 2 * mx, height: pageH - 2 * my };
+  const base = Math.max(0.8, Math.min(1.8, area.width / 480));
+  const exs = opts.examples || [];
+  let plan, fs;
+  for (fs = 11 * base; fs >= 7; fs -= 0.5) {
+    const lh = fs * 1.35, indent = fs * 1.6, blocks = []; let h = 0;
+    const add = (t, ind, bullet) => { const lines = coverWrap(t, font, fs, area.width - ind); blocks.push({ lines, ind, bullet }); h += lines.length * lh + lh * 0.45; };
+    const titleSize = Math.min(26 * base, fs * 2.4);
+    const titleLines = coverWrap(opts.heading, boldFont, titleSize, area.width);
+    const headH = titleLines.length * titleSize * 1.15 + (opts.subtitle ? fs * 1.6 : 0) + fs * 0.8;
+    if (opts.intro) add(opts.intro, 0, null);
+    const gap = lh * 1.5; h += gap;
+    opts.rules.forEach((t, i) => add(t, indent, (i + 1) + '.'));
+    if (opts.hints && opts.hints.length) { h += gap; opts.hints.forEach((t) => add(t, indent, '-')); }
+    const capH = exs.length ? lh * 1.6 : 0;
+    const n = Math.max(1, exs.length);
+    const gridSize = exs.length ? Math.min(area.height - headH - h - capH - fs * 2, (area.width - fs * 2 * n) / n, 210 * base) : 0;
+    plan = { fs, lh, indent, blocks, titleSize, titleLines, headH, gap, gridSize };
+    if (!exs.length || gridSize >= 90 * Math.min(base, 1.2)) break;
+  }
+  fs = plan.fs; const { lh, blocks, titleSize, titleLines, gap, gridSize } = plan;
+  let y = area.y + area.height;
+  for (const line of titleLines) { y -= titleSize * 1.15; page.drawText(line, { x: area.x, y: y + titleSize * 0.2, size: titleSize, font: boldFont, color: K }); }
+  y -= fs * 0.4;
+  if (opts.subtitle) { y -= fs * 1.2; page.drawText(opts.subtitle, { x: area.x, y, size: fs, font, color: K }); }
+  y -= fs * 0.4; page.drawLine({ start: { x: area.x, y }, end: { x: area.x + area.width, y }, thickness: 1, color: K }); y -= lh;
+  const drawBlock = (b) => { b.lines.forEach((line, i) => { y -= lh;
+      if (i === 0 && b.bullet) page.drawText(b.bullet, { x: area.x + (b.bullet === '-' ? fs * 0.5 : 0), y, size: fs, font: boldFont, color: K });
+      page.drawText(line, { x: area.x + b.ind, y, size: fs, font, color: K }); }); y -= lh * 0.45; };
+  let bi = 0;
+  if (opts.intro) drawBlock(blocks[bi++]);
+  y -= lh * 0.3; page.drawText('The rules', { x: area.x, y: y - lh * 0.6, size: fs * 1.2, font: boldFont, color: K }); y -= gap * 0.8;
+  opts.rules.forEach(() => drawBlock(blocks[bi++]));
+  if (opts.hints && opts.hints.length) {
+    y -= lh * 0.2; page.drawText('Hints', { x: area.x, y: y - lh * 0.6, size: fs * 1.2, font: boldFont, color: K }); y -= gap * 0.8;
+    opts.hints.forEach(() => drawBlock(blocks[bi++]));
+  }
+  if (exs.length) {
+    const n = exs.length, g = Math.max(fs * 2, (area.width - n * gridSize) / (n + 1));
+    const capY = y - lh * 0.8, gy = capY - fs * 0.8 - gridSize;
+    exs.forEach((e, i) => {
+      const gx = area.x + g + i * (gridSize + g);
+      const w = boldFont.widthOfTextAtSize(e.caption, fs);
+      page.drawText(e.caption, { x: gx + (gridSize - w) / 2, y: capY, size: fs, font: boldFont, color: K });
+      e.draw(page, gx, gy, gridSize);
+    });
+  }
+  return page;
+}
+/* ---- end cover page ---- */
+
+  // Worked example for the cover page (generated by this app's own engine; unique solution).
+  var COVER_NG = {"pz":{"perm":[7,1,5,8,6,3,2,9,4],"chains":[{"cells":[0,1,2],"op1":"-","op2":"*","target":30},{"cells":[3,4,5],"op1":"*","op2":"-","target":45},{"cells":[6,7,8],"op1":"+","op2":"-","target":7},{"cells":[0,3,6],"op1":"+","op2":"*","target":30},{"cells":[1,4,7],"op1":"*","op2":"+","target":15},{"cells":[2,5,8],"op1":"+","op2":"/","target":2}],"attempts":1},"given":[null,null,5,null,null,3,2,null,4]};
+
+  function addNumberGridCover(pdfDoc, fonts, rgb, pageW, pageH) {
+    function grid(reveal) {
+      return function (page, x, y, size) {
+        drawNumberGrid(page, fonts, x, y + size, { w: size, h: size }, COVER_NG.pz, COVER_NG.given, {
+          inkColor: rgb(0.05, 0.05, 0.05), fillColor: rgb(0.85, 0.85, 0.85), shadeGiven: true, shadeAnswers: false,
+          revealSolution: reveal, solutionColor: rgb(0.05, 0.05, 0.05), answerColor: rgb(0.05, 0.05, 0.05)
+        });
+      };
+    }
+    addHowToCover(pdfDoc, fonts.regular, fonts.bold, rgb, {
+      pageW: pageW, pageH: pageH,
+      heading: 'How to Solve Number Grid Puzzles',
+      intro: 'Place the digits 1 to 9 in the grid, using each digit exactly once. Some digits are already filled in (shaded grey) to get you started.',
+      rules: [
+        'Every row is a chain of two calculations. Work from left to right, one calculation at a time, and the result must match the answer at the end of the row.',
+        'Every column works in the same way, working from top to bottom to match the answer at the bottom.',
+        'BIDMAS does not apply. Do the first calculation, then use its answer in the second. For example, 4 + 6 x 3 means 4 + 6 = 10, then 10 x 3 = 30.'
+      ],
+      hints: [
+        'Start with a row or column that already has digits in it. Which missing digits would give the target answer?',
+        'A large answer such as 30 or 45 usually needs a multiplication, so look for pairs of digits whose product fits.',
+        'Cross off each digit as you use it. Every digit from 1 to 9 appears once only.'
+      ],
+      examples: [
+        { caption: 'Example puzzle', draw: grid(false) },
+        { caption: 'Solution', draw: grid(true) }
+      ]
+    });
+  }
+
   async function buildNumberGridPdf(PDFLibRef, options) {
     var PDFDocument = PDFLibRef.PDFDocument;
     var StandardFonts = PDFLibRef.StandardFonts;
@@ -783,6 +905,7 @@
     var startNumber = options.startNumber || 1;
     var answersPerPage = options.answersPerPage || 12;
     var includeAnswers = options.includeAnswers !== undefined ? options.includeAnswers : true;
+    var includeCover = options.includeCover !== false;
 
     var pageSizeArr = PAGE_SIZES[paperSize];
     if (!pageSizeArr) throw new Error('Unknown paper size: ' + paperSize);
@@ -832,10 +955,10 @@
 
     var sectionPageIdx = 0;
 
-    // 2. Instructions page — skipped in KDP mode (the section-intro PDF covers that role)
-    if (!kdpMode) {
-      var instrPage = pdfDoc.addPage([pageW, pageH]);
-      drawInstructionsPage(instrPage, fonts, pageW, pageH, inkColor);
+    // 2. Cover page ("How to Solve Number Grid Puzzles"): optional, its own unnumbered
+    // section at the front. Puzzle pages (and KDP header alternation) start at page 1.
+    if (includeCover) {
+      addNumberGridCover(pdfDoc, fonts, rgb, pageW, pageH);
     }
 
     // 3. Puzzle pages: fresh page per difficulty tier, nUp slots per page
@@ -908,42 +1031,6 @@
         return { number: p.number, difficulty: p.difficulty, attempts: p.puzzle.attempts, given: p.given.slice() };
       })
     };
-  }
-
-  function drawInstructionsPage(page, fonts, pageW, pageH, inkColor) {
-    var margin = 56;
-    var y = pageH - margin;
-    function line(text, size, font, gap) {
-      page.drawText(text, { x: margin, y: y, size: size, font: font, color: inkColor });
-      y -= gap;
-    }
-    line('Number Grid Puzzles', 22, fonts.bold, 34);
-    line('How to solve:', 14, fonts.bold, 20);
-    var body = [
-      'Place the digits 1 to 9 into the grid, using each digit exactly once.',
-      'Work along each row from left to right, and down each column from',
-      'top to bottom, doing one calculation at a time. Match the given',
-      'answer at the end of the row or column. Some digits are already',
-      'filled in to help you get started \u2014 the fewer that are given, the',
-      'harder the puzzle.'
-    ];
-    body.forEach(function (t) { line(t, 12, fonts.regular, 17); });
-    y -= 10;
-    line('Important \u2014 BIDMAS does NOT apply here:', 14, fonts.bold, 20);
-    var bidmas = [
-      'This is not one single expression \u2014 it\u2019s a CHAIN of calculations.',
-      'Work strictly left-to-right (or top-to-bottom), and the answer to',
-      'the first calculation feeds straight in as an input to the second.'
-    ];
-    bidmas.forEach(function (t) { line(t, 12, fonts.regular, 17); });
-    y -= 10;
-    line('Worked example:', 14, fonts.bold, 20);
-    var example = [
-      '4  +  6  x  3   = 30',
-      '(4 + 6 = 10, then 10 x 3 = 30 \u2014 NOT the BIDMAS answer of 22)',
-      'Every row and column in the puzzle works the same way.'
-    ];
-    example.forEach(function (t) { line(t, 12, fonts.regular, 17); });
   }
 
   var KDP_ANSWER_LAYOUTS = { 4:{cols:2,rows:2}, 6:{cols:2,rows:3}, 8:{cols:2,rows:4}, 9:{cols:3,rows:3}, 12:{cols:3,rows:4}, 16:{cols:4,rows:4} };
@@ -1361,7 +1448,8 @@
         kdpMode: kdpMode,
         startNumber: kdpMode ? (parseInt(document.getElementById('kdpStartNumber').value, 10) || 1) : 1,
         answersPerPage: kdpMode ? parseInt(document.getElementById('kdpAnswersPerPage').value, 10) : undefined,
-        includeAnswers: kdpMode ? document.getElementById('kdpIncludeAnswers').checked : true
+        includeAnswers: kdpMode ? document.getElementById('kdpIncludeAnswers').checked : true,
+        includeCover: document.getElementById('includeCover').checked
       });
 
       var blob = new Blob([result.pdfBytes], { type: 'application/pdf' });
