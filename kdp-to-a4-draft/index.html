@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>KDP 6×9 → A4 Draft Copy Maker</title>
+<script src="../lib/pdf-lib.min.js"></script>
+<style>
+  :root{
+    --ink:#1f2430; --muted:#6b7280; --line:#e2e5ea; --accent:#2b6cb0; --accent-dark:#1e4e80;
+    --bg:#f6f7f9; --card:#ffffff;
+  }
+  *{box-sizing:border-box;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg); color:var(--ink); margin:0; padding:32px 16px;
+  }
+  .wrap{max-width:720px; margin:0 auto;}
+  h1{font-size:1.5rem; margin-bottom:4px;}
+  .sub{color:var(--muted); margin-top:0; margin-bottom:24px; font-size:0.95rem; line-height:1.5;}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:12px; padding:24px; margin-bottom:20px;}
+  .card h2{font-size:1rem; margin:0 0 16px; color:var(--ink);}
+  .row{display:flex; flex-wrap:wrap; gap:16px; margin-bottom:16px;}
+  .field{flex:1 1 220px; min-width:200px;}
+  label{display:block; font-size:0.85rem; font-weight:600; margin-bottom:6px; color:#374151;}
+  .hint{font-size:0.78rem; color:var(--muted); margin-top:4px;}
+  input[type=text], select{
+    width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font-size:0.95rem;
+  }
+  input[type=file]{
+    width:100%; padding:10px; border:1px dashed #c7cbd3; border-radius:8px; background:#fafbfc;
+  }
+  input[type=range]{width:100%;}
+  .rangeval{font-weight:600; color:var(--accent-dark); font-size:0.85rem;}
+  .presets{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px;}
+  .presets button{
+    padding:6px 12px; border-radius:20px; border:1px solid var(--line); background:#f1f3f6;
+    font-size:0.82rem; cursor:pointer; color:#374151;
+  }
+  .presets button:hover{background:#e6e9ee;}
+  .checkline{display:flex; align-items:flex-start; gap:8px; font-size:0.88rem; color:#374151;}
+  .checkline input{margin-top:3px;}
+  .primary{
+    background:var(--accent); color:white; border:none; padding:12px 20px; border-radius:8px;
+    font-size:1rem; font-weight:600; cursor:pointer; width:100%;
+  }
+  .primary:hover{background:var(--accent-dark);}
+  .primary:disabled{background:#a9b6c4; cursor:not-allowed;}
+  #status{margin-top:14px; font-size:0.9rem; color:var(--muted); min-height:1.2em;}
+  #downloadLink{
+    display:none; margin-top:14px; background:#1f9d55; color:white; text-decoration:none;
+    padding:10px 16px; border-radius:8px; font-weight:600; text-align:center;
+  }
+  #downloadLink:hover{background:#15803d;}
+  .layout-note{font-size:0.8rem; color:var(--muted); background:#f1f3f6; border-radius:8px; padding:10px 12px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>KDP 6×9 → A4 Draft Copy Maker</h1>
+  <p class="sub">Upload a KDP-format 6×9in interior PDF. Every page is enlarged onto an A4 sheet and stamped with a diagonal, pale watermark — handy for review or evaluation copies. Nothing leaves your browser; the file is processed locally.</p>
+
+  <div class="card">
+    <h2>1. Choose your PDF</h2>
+    <input type="file" id="fileInput" accept="application/pdf">
+  </div>
+
+  <div class="card">
+    <h2>2. Watermark</h2>
+    <div class="presets">
+      <button type="button" data-text="DRAFT COPY">Draft Copy</button>
+      <button type="button" data-text="FOR EVALUATION">For Evaluation</button>
+      <button type="button" data-text="SAMPLE">Sample</button>
+      <button type="button" data-text="NOT FOR RESALE">Not For Resale</button>
+      <button type="button" data-text="CONFIDENTIAL">Confidential</button>
+    </div>
+    <div class="row">
+      <div class="field" style="flex:2 1 260px;">
+        <label for="wmText">Watermark text</label>
+        <input type="text" id="wmText" value="DRAFT COPY">
+      </div>
+      <div class="field">
+        <label for="repeats">Repeats per page</label>
+        <select id="repeats">
+          <option value="2">2</option>
+          <option value="3" selected>3</option>
+        </select>
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label>Rotation <span class="rangeval" id="rotationVal">45</span>°</label>
+        <input type="range" id="rotation" min="20" max="60" value="45">
+      </div>
+      <div class="field">
+        <label>Opacity <span class="rangeval" id="opacityVal">22</span>%</label>
+        <input type="range" id="opacity" min="5" max="60" value="22">
+      </div>
+      <div class="field">
+        <label>Grey shade <span class="rangeval" id="greyVal">190</span></label>
+        <input type="range" id="grey" min="120" max="230" value="190">
+      </div>
+      <div class="field">
+        <label>Font size <span class="rangeval" id="fontSizeVal">52</span>pt</label>
+        <input type="range" id="fontSize" min="24" max="90" value="52">
+      </div>
+    </div>
+    <label class="checkline">
+      <input type="checkbox" id="onTop">
+      <span>Force watermark on top of the page content (guarantees it's visible even if the source PDF paints a solid background; default draws it first, so it sits behind text and only shows through blank areas).</span>
+    </label>
+  </div>
+
+  <div class="card">
+    <h2>3. Page layout</h2>
+    <div class="row">
+      <div class="field">
+        <label>Side margin <span class="rangeval" id="marginVal">6</span>%</label>
+        <input type="range" id="margin" min="0" max="15" value="6">
+      </div>
+    </div>
+    <p class="layout-note">A 6×9in page is proportionally narrower than A4, so enlarging it to fill the full A4 width would run slightly past the bottom of the sheet. This tool scales to the width you set above (full A4 width minus your side margin) and anchors the page to the top — the leftover space collects as whitespace at the bottom. Increase the side margin slightly if you'd like more of that space to show up on the sides instead.</p>
+  </div>
+
+  <button class="primary" id="convertBtn">Convert to A4 + Watermark</button>
+  <div id="status"></div>
+  <a id="downloadLink" download="watermarked-a4.pdf">Download watermarked A4 PDF</a>
+</div>
+
+<script>
+const { PDFDocument, StandardFonts, rgb, degrees } = PDFLib;
+
+document.querySelectorAll('.presets button').forEach(b=>{
+  b.addEventListener('click', ()=>{ document.getElementById('wmText').value = b.dataset.text; });
+});
+
+['rotation','opacity','grey','fontSize','margin'].forEach(id=>{
+  const el = document.getElementById(id);
+  const out = document.getElementById(id+'Val');
+  el.addEventListener('input', ()=>{ out.textContent = el.value; });
+});
+
+document.getElementById('convertBtn').addEventListener('click', async ()=>{
+  const fileInput = document.getElementById('fileInput');
+  const status = document.getElementById('status');
+  const btn = document.getElementById('convertBtn');
+  const downloadLink = document.getElementById('downloadLink');
+  downloadLink.style.display = 'none';
+
+  if(!fileInput.files.length){
+    status.textContent = 'Please choose a PDF file first.';
+    return;
+  }
+  const file = fileInput.files[0];
+  btn.disabled = true;
+  status.textContent = 'Reading file…';
+
+  try{
+    const srcBytes = await file.arrayBuffer();
+    let srcDoc;
+    try{
+      srcDoc = await PDFDocument.load(srcBytes, { ignoreEncryption: true });
+    }catch(e){
+      status.textContent = 'Could not read this PDF: ' + e.message;
+      btn.disabled = false;
+      return;
+    }
+
+    const outDoc = await PDFDocument.create();
+    const font = await outDoc.embedFont(StandardFonts.HelveticaBold);
+
+    const A4_W = 595.28, A4_H = 841.89;
+    const marginPct = parseInt(document.getElementById('margin').value,10) / 100;
+    const usableW = A4_W * (1 - marginPct*2);
+
+    const wmText = document.getElementById('wmText').value.trim() || 'DRAFT COPY';
+    const rotation = parseInt(document.getElementById('rotation').value,10);
+    const opacity = parseInt(document.getElementById('opacity').value,10) / 100;
+    const greyVal = parseInt(document.getElementById('grey').value,10) / 255;
+    const repeats = parseInt(document.getElementById('repeats').value,10);
+    const forceOnTop = document.getElementById('onTop').checked;
+    const fontSize = parseInt(document.getElementById('fontSize').value,10);
+    const textWidth = font.widthOfTextAtSize(wmText, fontSize);
+    const rad = rotation * Math.PI / 180;
+
+    const srcPages = srcDoc.getPages();
+    const total = srcPages.length;
+
+    const embeddedPages = [];
+    const BATCH = 25;
+    for(let i=0; i<total; i+=BATCH){
+      const batch = srcPages.slice(i, i+BATCH);
+      const embedded = await outDoc.embedPages(batch);
+      embeddedPages.push(...embedded);
+      status.textContent = `Embedding pages… ${Math.min(i+BATCH,total)}/${total}`;
+      await new Promise(r=>setTimeout(r,0));
+    }
+
+    const drawWatermark = (page) => {
+      for(let r=0; r<repeats; r++){
+        const frac = (r+1) / (repeats+1);
+        const cx = A4_W/2;
+        const cy = A4_H*frac;
+        page.drawText(wmText, {
+          x: cx - (textWidth/2)*Math.cos(rad),
+          y: cy - (textWidth/2)*Math.sin(rad),
+          size: fontSize,
+          font,
+          color: rgb(greyVal, greyVal, greyVal),
+          opacity,
+          rotate: degrees(rotation),
+        });
+      }
+    };
+
+    for(let i=0; i<embeddedPages.length; i++){
+      const ep = embeddedPages[i];
+      const page = outDoc.addPage([A4_W, A4_H]);
+
+      const scale = usableW / ep.width;
+      const drawW = ep.width * scale;
+      const drawH = ep.height * scale;
+      const x = (A4_W - drawW) / 2;
+      const y = A4_H - drawH; // top-anchored; leftover space collects at the bottom
+
+      if(!forceOnTop) drawWatermark(page);
+      page.drawPage(ep, { x, y, width: drawW, height: drawH });
+      if(forceOnTop) drawWatermark(page);
+
+      if(i % 15 === 0){
+        status.textContent = `Rendering page ${i+1}/${embeddedPages.length}…`;
+        await new Promise(r=>setTimeout(r,0));
+      }
+    }
+
+    status.textContent = 'Finalising PDF…';
+    const outBytes = await outDoc.save();
+    const blob = new Blob([outBytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    downloadLink.href = url;
+    const base = file.name.replace(/\.pdf$/i, '');
+    downloadLink.download = `${base}-A4-watermarked.pdf`;
+    downloadLink.style.display = 'inline-block';
+    status.textContent = `Done — ${total} page${total===1?'':'s'} converted.`;
+  }catch(err){
+    status.textContent = 'Something went wrong: ' + err.message;
+  }finally{
+    btn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>

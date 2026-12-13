@@ -1,0 +1,1544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sudoku Generator &amp; Solver</title>
+<script src="../lib/pdf-lib.min.js"></script>
+<style>
+  :root{
+    --paper:#fbfaf7;
+    --ink:#2b2b33;
+    --grid-thin:#9aa0ac;
+    --grid-thick:#2b2b33;
+    --accent:#2f6fed;
+    --accent-soft:#dbe8ff;
+    --given:#1c2230;
+    --pen:#2f6fed;
+    --conflict:#d64545;
+    --conflict-soft:#fbe1e1;
+    --complete:#2fae66;
+    --peer-shade:#f0f1e9;
+    --hl-value:#ffe08a;
+    --hl-cand:#fff6d9;
+    --panel:#ffffff;
+    --border:#d8d6cd;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; padding:24px; background:var(--paper); color:var(--ink);
+    font-family:"Segoe UI", system-ui, -apple-system, sans-serif;
+    display:flex; flex-direction:column; align-items:center; gap:16px;
+  }
+  h1{font-size:1.4rem; margin:0 0 4px 0; letter-spacing:.02em;}
+  .layout{display:flex; gap:28px; flex-wrap:wrap; justify-content:center; align-items:flex-start; max-width:1100px;}
+  .panel{
+    background:var(--panel); border:1px solid var(--border); border-radius:12px;
+    padding:16px 18px; box-shadow:0 1px 3px rgba(0,0,0,.05);
+  }
+  .controls{display:flex; flex-direction:column; gap:14px; min-width:250px;}
+  .control-group{display:flex; flex-direction:column; gap:6px;}
+  .control-group label{font-size:.78rem; font-weight:600; text-transform:uppercase; letter-spacing:.05em; color:#555;}
+  select, button{
+    font-family:inherit; font-size:.95rem; padding:8px 10px; border-radius:8px;
+    border:1px solid var(--border); background:#fff; cursor:pointer;
+  }
+  button.primary{background:var(--accent); color:#fff; border-color:var(--accent); font-weight:600;}
+  button.primary:hover{background:#2559c9;}
+  button:hover{background:#f2f2ee;}
+  button.primary:hover{background:#2559c9;}
+  .row{display:flex; gap:8px; flex-wrap:wrap;}
+  .segmented{display:flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; width:fit-content;}
+  .segmented button{border:none; border-radius:0; background:#fff;}
+  .segmented button.active{background:var(--accent); color:#fff;}
+  .checkbox-row{display:flex; align-items:center; gap:8px; font-size:.9rem;}
+  .digit-buttons{display:flex; flex-wrap:wrap; gap:6px;}
+  .digit-buttons button{
+    width:34px; height:34px; padding:0; font-weight:600; display:flex; align-items:center; justify-content:center;
+  }
+  .digit-buttons button.active{background:var(--accent); color:#fff; border-color:var(--accent);}
+  #timerDisplay{font-variant-numeric:tabular-nums; font-size:1.1rem; font-weight:700;}
+  .timer-row{display:flex; align-items:center; gap:10px;}
+  #message{min-height:1.4em; font-weight:700; text-align:center; font-size:1.05rem;}
+  #message.solved{color:var(--complete);}
+
+  .board-wrap{display:flex; flex-direction:column; align-items:center; gap:14px;}
+  #board{
+    display:grid;
+    border:3px solid var(--grid-thick); border-radius:4px; user-select:none;
+  }
+  .cell{
+    background:var(--paper); position:relative; display:flex; align-items:center; justify-content:center;
+    cursor:pointer; aspect-ratio:1; font-size:1.4rem; overflow:hidden;
+    box-sizing:border-box;
+  }
+  .cell.given{color:var(--given); font-weight:700;}
+  .cell.revealed{color:#8a4fd1; font-weight:600; font-style:italic;}
+  .cell.pen-val{color:var(--pen); font-weight:600;}
+  .cell.selected{outline:3px solid var(--accent); outline-offset:-3px; z-index:2;}
+  .cell.peer-shade{background:var(--peer-shade);}
+  .cell.hl-value{background:var(--hl-value);}
+  .cell.hl-cand{background:var(--hl-cand);}
+  .cell.conflict{background:var(--conflict-soft); color:var(--conflict) !important;}
+  .cell.flash{animation:flashRed .9s ease;}
+  @keyframes flashRed{
+    0%,30%,60%{background:var(--conflict); color:#fff;}
+    15%,45%,100%{background:var(--conflict-soft); color:var(--conflict);}
+  }
+  .cell.pulse{animation:pulseGreen .7s ease;}
+  @keyframes pulseGreen{
+    0%{box-shadow:inset 0 0 0 0 rgba(47,174,102,.9);}
+    50%{box-shadow:inset 0 0 0 6px rgba(47,174,102,.55);}
+    100%{box-shadow:inset 0 0 0 0 rgba(47,174,102,0);}
+  }
+  .pencil-grid{display:grid; width:100%; height:100%; padding:2px;}
+  .pencil-grid span{
+    display:flex; align-items:center; justify-content:center; font-size:.55em; color:#7a7f8a; font-weight:600;
+  }
+  .pencil-grid span.shown{color:#4c5261;}
+  .pencil-grid span.hl{background:var(--hl-cand); border-radius:3px; color:#6b5a10;}
+
+  /* every internal grid line is owned by exactly one cell (its right/bottom edge)
+     so there is never a second, independently-positioned line to fall out of alignment */
+  .thin-r{border-right:1px solid var(--grid-thin);}
+  .thin-b{border-bottom:1px solid var(--grid-thin);}
+  .boxline-right{border-right:2.5px solid var(--grid-thick);}
+  .boxline-bottom{border-bottom:2.5px solid var(--grid-thick);}
+
+  @media (max-width: 720px){
+    .layout{flex-direction:column; align-items:center;}
+  }
+</style>
+</head>
+<body>
+
+<h1>Sudoku Generator &amp; Solver</h1>
+
+<div class="layout">
+
+  <div class="panel controls">
+    <div class="control-group">
+      <label>Board size</label>
+      <select id="sizeSelect">
+        <option value="9" selected>9 × 9 (classic)</option>
+        <option value="6">6 × 6</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <label>Puzzle source</label>
+      <div class="segmented" id="sourceToggle">
+        <button data-source="generate" class="active">Generate</button>
+        <button data-source="custom">My Own Puzzle</button>
+      </div>
+    </div>
+
+    <div class="control-group" id="difficultyGroup">
+      <label>Difficulty</label>
+      <select id="diffSelect">
+        <option value="veryeasy">Very Easy</option>
+        <option value="easy" selected>Easy</option>
+        <option value="medium">Medium</option>
+        <option value="hard">Hard</option>
+      </select>
+    </div>
+
+    <div class="row" id="generateOnlyRow">
+      <button class="primary" id="newPuzzleBtn">New Puzzle</button>
+    </div>
+    <div class="row" id="restartRow">
+      <button id="restartBtn">Restart</button>
+    </div>
+
+    <div class="control-group" id="customEntryGroup" style="display:none;">
+      <label>Enter your own puzzle</label>
+      <p style="font-size:.8rem; color:#555; margin:0;">Click a cell, then type its given number. Leave the rest blank. Validate once you're happy — it checks the puzzle has exactly one solution.</p>
+      <div class="row">
+        <button id="clearEntryBtn">Clear Grid</button>
+        <button class="primary" id="validateEntryBtn">Validate &amp; Use Puzzle</button>
+      </div>
+    </div>
+
+    <div class="row" id="customSolvingRow" style="display:none;">
+      <button id="editCustomBtn">Edit Puzzle</button>
+    </div>
+
+    <div class="control-group">
+      <label>Paper size</label>
+      <select id="paperSizeSelect">
+        <option value="a4" selected>A4</option>
+        <option value="a5">A5</option>
+        <option value="kdp6x9">KDP 6×9 (publishing)</option>
+      </select>
+    </div>
+
+    <div class="control-group" id="kdpCountsGroup" style="display:none;">
+      <label>Booklet puzzle counts (KDP 6×9)</label>
+      <p style="font-size:.8rem; color:#555; margin:0;">Each page contains only one difficulty level. Set 0 to skip a level. These counts replace the "page(s)" field above for KDP exports.</p>
+      <div class="row" style="align-items:center; flex-wrap:wrap;">
+        <label style="font-size:.85rem; display:flex; align-items:center; gap:4px;">Very Easy <input type="number" id="countVeryEasy" value="0" min="0" max="9999" style="width:60px;"></label>
+        <label style="font-size:.85rem; display:flex; align-items:center; gap:4px;">Easy <input type="number" id="countEasy" value="0" min="0" max="9999" style="width:60px;"></label>
+        <label style="font-size:.85rem; display:flex; align-items:center; gap:4px;">Medium <input type="number" id="countMedium" value="0" min="0" max="9999" style="width:60px;"></label>
+        <label style="font-size:.85rem; display:flex; align-items:center; gap:4px;">Hard <input type="number" id="countHard" value="0" min="0" max="9999" style="width:60px;"></label>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <label>Export to PDF</label>
+      <div class="row" style="align-items:center;" id="perPageRow">
+        <select id="perPageSelect" title="Puzzles per page">
+          <option value="1">1 per page</option>
+          <option value="2">2 per page</option>
+          <option value="4" selected>4 per page</option>
+          <option value="6">6 per page</option>
+        </select>
+        <input type="number" id="pageCountInput" value="1" min="1" max="50" style="width:64px;" title="Number of pages">
+        <span style="font-size:.85rem; color:#555;" id="pageCountLabel">page(s)</span>
+      </div>
+      <div class="row" style="align-items:center;" id="startNumberRow">
+        <span style="font-size:.85rem; color:#555;">Starting puzzle #:</span>
+        <input type="number" id="startNumberInput" value="1" min="1" max="9999" style="width:64px;" title="First puzzle number for this export (only used for KDP 6x9 booklet layout, so booklets can mix puzzle types)">
+      </div>
+      <div class="row" style="align-items:center;">
+        <span style="font-size:.85rem; color:#555;">Answers:</span>
+        <select id="answersPerPageSelect" title="Solutions per page at the back of the booklet">
+          <option value="none">No answer pages</option>
+          <option value="8">8 per page</option>
+          <option value="12">12 per page</option>
+          <option value="20" selected>20 per page</option>
+          <option value="30">30 per page</option>
+          <option value="42">42 per page</option>
+        </select>
+      </div>
+      <button id="exportBtn">Export PDF</button>
+    </div>
+
+    <hr style="width:100%; border:none; border-top:1px solid var(--border);">
+
+    <div id="solvingControls">
+      <div class="control-group">
+        <label>Solving mode</label>
+        <div class="segmented" id="modeToggle">
+          <button data-mode="pen" class="active">Pen</button>
+          <button data-mode="pencil">Pencil</button>
+        </div>
+      </div>
+
+      <div class="checkbox-row">
+        <input type="checkbox" id="autoPencilCheck" title="Fills every empty cell with its remaining candidates as real pencil marks you can then rub out yourself. They keep updating as digits are placed elsewhere.">
+        <label for="autoPencilCheck" title="Fills every empty cell with its remaining candidates as real pencil marks you can then rub out yourself. They keep updating as digits are placed elsewhere.">Show all pencil marks</label>
+      </div>
+
+      <div class="control-group">
+        <label>Highlight digit</label>
+        <div class="digit-buttons" id="highlightButtons"></div>
+      </div>
+
+      <div class="control-group">
+        <label>Reveal</label>
+        <div class="checkbox-row">
+          <input type="checkbox" id="revealModeCheck">
+          <label for="revealModeCheck">Enable reveal mode</label>
+        </div>
+        <div class="row" id="revealButtons">
+          <button data-reveal="cell" disabled>Cell</button>
+          <button data-reveal="row" disabled>Row</button>
+          <button data-reveal="col" disabled>Column</button>
+          <button data-reveal="box" disabled>Box</button>
+          <button data-reveal="solution" disabled>Solution</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <label>Timer</label>
+        <div class="timer-row">
+          <span id="timerDisplay">00:00</span>
+          <button id="timerToggleBtn">Pause</button>
+          <label style="font-size:.85rem; display:flex; align-items:center; gap:4px;">
+            <input type="checkbox" id="timerEnabled" checked> enabled
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="board-wrap">
+    <div id="board"></div>
+    <div class="digit-buttons" id="numberPad"></div>
+    <div id="message"></div>
+  </div>
+
+</div>
+
+<script>
+/* =========================================================================
+   SUDOKU ENGINE (generation, uniqueness check, technique-based logic solver)
+   ========================================================================= */
+
+function makeConfig(size) {
+  const boxW = 3;
+  const boxH = size === 9 ? 3 : 2;
+  const cells = size * size;
+  const rows = [], cols = [], boxes = [];
+  for (let r = 0; r < size; r++) { const a=[]; for(let c=0;c<size;c++) a.push(r*size+c); rows.push(a); }
+  for (let c = 0; c < size; c++) { const a=[]; for(let r=0;r<size;r++) a.push(r*size+c); cols.push(a); }
+  const boxCols = size / boxW, boxRows = size / boxH;
+  for (let br = 0; br < boxRows; br++) {
+    for (let bc = 0; bc < boxCols; bc++) {
+      const a = [];
+      for (let r = br*boxH; r < br*boxH+boxH; r++)
+        for (let c = bc*boxW; c < bc*boxW+boxW; c++)
+          a.push(r*size+c);
+      boxes.push(a);
+    }
+  }
+  const units = [...rows, ...cols, ...boxes];
+  const cellUnits = [];
+  for (let i = 0; i < cells; i++) {
+    const r = Math.floor(i/size), c = i%size;
+    const br = Math.floor(r/boxH), bc = Math.floor(c/boxW);
+    const boxIdx = br*boxCols+bc;
+    cellUnits.push([rows[r], cols[c], boxes[boxIdx]]);
+  }
+  const peers = [];
+  for (let i = 0; i < cells; i++) {
+    const set = new Set();
+    for (const u of cellUnits[i]) for (const j of u) if (j!==i) set.add(j);
+    peers.push([...set]);
+  }
+  const fullMask = (1 << size) - 1;
+  return { size, boxW, boxH, boxCols, boxRows, cells, rows, cols, boxes, units, cellUnits, peers, fullMask };
+}
+
+function shuffle(arr) {
+  for (let i = arr.length-1; i>0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]] = [arr[j],arr[i]];
+  }
+  return arr;
+}
+function popcount(m) { let c=0; while(m){ m&=m-1; c++; } return c; }
+function bitDigits(m, size) { const a=[]; for(let d=1;d<=size;d++) if(m&(1<<(d-1))) a.push(d); return a; }
+
+function generateFullGrid(cfg) {
+  const { size, cells, peers } = cfg;
+  const grid = new Array(cells).fill(0);
+  function candidatesFor(i) {
+    let used = 0;
+    for (const p of peers[i]) if (grid[p]) used |= (1 << (grid[p]-1));
+    return cfg.fullMask & ~used;
+  }
+  function backtrack(pos) {
+    let i = pos;
+    while (i < cells && grid[i] !== 0) i++;
+    if (i === cells) return true;
+    const cand = bitDigits(candidatesFor(i), size);
+    shuffle(cand);
+    for (const d of cand) {
+      grid[i] = d;
+      if (backtrack(i+1)) return true;
+      grid[i] = 0;
+    }
+    return false;
+  }
+  backtrack(0);
+  return grid;
+}
+
+function countSolutions(grid, cfg, limit) {
+  const { size, cells, peers } = cfg;
+  const work = grid.slice();
+  let count = 0;
+  function candidatesFor(i) {
+    let used = 0;
+    for (const p of peers[i]) if (work[p]) used |= (1 << (work[p]-1));
+    return cfg.fullMask & ~used;
+  }
+  function backtrack() {
+    if (count >= limit) return;
+    let best = -1, bestMask = 0, bestCount = 99;
+    for (let i = 0; i < cells; i++) {
+      if (work[i] === 0) {
+        const m = candidatesFor(i);
+        const pc = popcount(m);
+        if (pc === 0) return;
+        if (pc < bestCount) { bestCount = pc; best = i; bestMask = m; if (pc===1) break; }
+      }
+    }
+    if (best === -1) { count++; return; }
+    const digits = bitDigits(bestMask, size);
+    for (const d of digits) {
+      work[best] = d;
+      backtrack();
+      work[best] = 0;
+      if (count >= limit) return;
+    }
+  }
+  backtrack();
+  return count;
+}
+
+// Tiers: 1 = naked/hidden single, 2 = pointing/box-line + naked/hidden pair, 3 = naked/hidden triple
+function logicalSolve(grid, cfg, maxTier) {
+  const { size, cells, units, peers, fullMask } = cfg;
+  const work = grid.slice();
+  const cand = new Array(cells).fill(0);
+
+  function recomputeAllCandidates() {
+    for (let i = 0; i < cells; i++) {
+      if (work[i]) { cand[i] = 0; continue; }
+      let used = 0;
+      for (const p of peers[i]) if (work[p]) used |= (1 << (work[p]-1));
+      cand[i] = fullMask & ~used;
+    }
+  }
+  recomputeAllCandidates();
+  let maxTierUsed = 0;
+  let filled = work.filter(v=>v!==0).length;
+
+  function place(i, d) {
+    work[i] = d; cand[i] = 0; filled++;
+    for (const p of peers[i]) cand[p] &= ~(1 << (d-1));
+  }
+  function findNakedSingle() {
+    for (let i = 0; i < cells; i++) if (work[i] === 0 && popcount(cand[i]) === 1) return i;
+    return -1;
+  }
+  function findHiddenSingle() {
+    for (const unit of units) {
+      for (let d = 1; d <= size; d++) {
+        const bit = 1 << (d-1);
+        let where = -1, cnt = 0;
+        for (const i of unit) if (work[i] === 0 && (cand[i] & bit)) { cnt++; where = i; if (cnt>1) break; }
+        if (cnt === 1) return { i: where, d };
+      }
+    }
+    return null;
+  }
+  function nakedSubset(n) {
+    let changed = false;
+    for (const unit of units) {
+      const empties = unit.filter(i => work[i]===0 && cand[i]!==0 && popcount(cand[i])>=2 && popcount(cand[i])<=n);
+      const m = empties.length;
+      if (m < n) continue;
+      const combo = [];
+      (function combine(start) {
+        if (combo.length === n) {
+          let union = 0;
+          for (const idx of combo) union |= cand[idx];
+          if (popcount(union) === n) {
+            for (const i of unit) {
+              if (!combo.includes(i) && work[i]===0) {
+                const before = cand[i];
+                cand[i] &= ~union;
+                if (cand[i] !== before) changed = true;
+              }
+            }
+          }
+          return;
+        }
+        for (let k = start; k < m; k++) { combo.push(empties[k]); combine(k+1); combo.pop(); }
+      })(0);
+    }
+    return changed;
+  }
+  function hiddenSubset(n) {
+    let changed = false;
+    for (const unit of units) {
+      const remainingDigits = [];
+      for (let d = 1; d <= size; d++) {
+        const bit = 1 << (d-1);
+        let present = false;
+        for (const i of unit) if (work[i]===0 && (cand[i] & bit)) { present = true; break; }
+        if (present) remainingDigits.push(d);
+      }
+      const rd = remainingDigits.length;
+      if (rd < n) continue;
+      const combo = [];
+      (function combine(start) {
+        if (combo.length === n) {
+          let mask = 0;
+          for (const d of combo) mask |= (1 << (d-1));
+          const cellsWith = unit.filter(i => work[i]===0 && (cand[i] & mask));
+          if (cellsWith.length === n) {
+            for (const i of cellsWith) {
+              const before = cand[i];
+              cand[i] &= mask;
+              if (cand[i] !== before) changed = true;
+            }
+          }
+          return;
+        }
+        for (let k = start; k < rd; k++) { combo.push(remainingDigits[k]); combine(k+1); combo.pop(); }
+      })(0);
+    }
+    return changed;
+  }
+  function intersectionRemoval() {
+    let changed = false;
+    const { boxes, rows, cols } = cfg;
+    for (const box of boxes) {
+      for (let d = 1; d <= size; d++) {
+        const bit = 1 << (d-1);
+        const cellsWith = box.filter(i => work[i]===0 && (cand[i]&bit));
+        if (cellsWith.length < 2) continue;
+        const rowsSet = new Set(cellsWith.map(i=>Math.floor(i/size)));
+        const colsSet = new Set(cellsWith.map(i=>i%size));
+        if (rowsSet.size === 1) {
+          const r = [...rowsSet][0];
+          for (const i of rows[r]) if (!box.includes(i) && work[i]===0 && (cand[i]&bit)) { cand[i] &= ~bit; changed = true; }
+        }
+        if (colsSet.size === 1) {
+          const c = [...colsSet][0];
+          for (const i of cols[c]) if (!box.includes(i) && work[i]===0 && (cand[i]&bit)) { cand[i] &= ~bit; changed = true; }
+        }
+      }
+    }
+    for (const line of [...rows, ...cols]) {
+      for (let d = 1; d <= size; d++) {
+        const bit = 1 << (d-1);
+        const cellsWith = line.filter(i => work[i]===0 && (cand[i]&bit));
+        if (cellsWith.length < 2) continue;
+        const boxIdxOf = (i) => {
+          const r = Math.floor(i/size), c = i%size;
+          const br = Math.floor(r/cfg.boxH), bc = Math.floor(c/cfg.boxW);
+          return br*(size/cfg.boxW)+bc;
+        };
+        const boxSet = new Set(cellsWith.map(boxIdxOf));
+        if (boxSet.size === 1) {
+          const bidx = [...boxSet][0];
+          const box = cfg.boxes[bidx];
+          for (const i of box) if (!line.includes(i) && work[i]===0 && (cand[i]&bit)) { cand[i] &= ~bit; changed = true; }
+        }
+      }
+    }
+    return changed;
+  }
+
+  while (filled < cells) {
+    const ns = findNakedSingle();
+    if (ns !== -1) { place(ns, bitDigits(cand[ns], size)[0]); maxTierUsed = Math.max(maxTierUsed,1); continue; }
+    const hs = findHiddenSingle();
+    if (hs) { place(hs.i, hs.d); maxTierUsed = Math.max(maxTierUsed,1); continue; }
+    if (maxTier >= 2) {
+      if (intersectionRemoval()) { maxTierUsed = Math.max(maxTierUsed,2); continue; }
+      if (nakedSubset(2)) { maxTierUsed = Math.max(maxTierUsed,2); continue; }
+      if (hiddenSubset(2)) { maxTierUsed = Math.max(maxTierUsed,2); continue; }
+    }
+    if (maxTier >= 3) {
+      if (nakedSubset(3)) { maxTierUsed = Math.max(maxTierUsed,3); continue; }
+      if (hiddenSubset(3)) { maxTierUsed = Math.max(maxTierUsed,3); continue; }
+    }
+    return { solved: false, maxTier: maxTierUsed, grid: work };
+  }
+  return { solved: true, maxTier: maxTierUsed, grid: work };
+}
+
+const PARAMS = {
+  9: {
+    veryeasy: { tier: 1, stopClues: 46, floor: 40, maxAttempts: 3 },
+    easy:     { tier: 1, stopClues: 32, floor: 28, maxAttempts: 5 },
+    medium:   { tier: 2, stopClues: null, floor: 24, maxAttempts: 12 },
+    hard:     { tier: 3, stopClues: null, floor: 20, maxAttempts: 25 },
+  },
+  6: {
+    veryeasy: { tier: 1, stopClues: 24, floor: 20, maxAttempts: 3 },
+    easy:     { tier: 1, stopClues: 16, floor: 13, maxAttempts: 5 },
+    medium:   { tier: 2, stopClues: null, floor: 10, maxAttempts: 40 },
+    hard:     { tier: 3, stopClues: null, floor: 8, maxAttempts: 60 },
+  },
+};
+
+function generatePuzzle(size, difficulty) {
+  const cfg = makeConfig(size);
+  const target = PARAMS[size][difficulty];
+  let attempts = 0;
+  let best = null;
+  while (attempts < target.maxAttempts) {
+    attempts++;
+    const full = generateFullGrid(cfg);
+    let puzzle = full.slice();
+    let positions = shuffle([...Array(cfg.cells).keys()]);
+    for (const pos of positions) {
+      if (puzzle[pos] === 0) continue;
+      const currentClues = puzzle.filter(v=>v!==0).length;
+      if (target.stopClues !== null) { if (currentClues <= target.stopClues) break; }
+      else { if (currentClues <= target.floor) break; }
+      const backup = puzzle[pos];
+      puzzle[pos] = 0;
+      const sc = countSolutions(puzzle, cfg, 2);
+      if (sc !== 1) { puzzle[pos] = backup; continue; }
+      const res = logicalSolve(puzzle, cfg, target.tier);
+      if (!res.solved || res.maxTier > target.tier) { puzzle[pos] = backup; continue; }
+    }
+    const finalClues = puzzle.filter(v=>v!==0).length;
+    const finalCheck = logicalSolve(puzzle, cfg, target.tier);
+    const record = { puzzle, solution: full, clues: finalClues, maxTierAchieved: finalCheck.maxTier, cfg, size };
+    if (target.stopClues !== null) return record;
+    if (finalCheck.maxTier === target.tier) return record;
+    if (!best || finalClues < best.clues) best = record;
+  }
+  return best;
+}
+
+/* =========================================================================
+   GAME STATE & UI
+   ========================================================================= */
+
+let cfg = null;
+let state = null;
+
+function newGameFromPuzzle(rec) {
+  cfg = rec.cfg;
+  state = {
+    size: rec.size,
+    puzzle: rec.puzzle.slice(),
+    solution: rec.solution.slice(),
+    given: rec.puzzle.map(v => v !== 0),
+    values: rec.puzzle.slice(),
+    pencil: rec.puzzle.map(() => new Set()),
+    revealed: rec.puzzle.map(() => false),
+    revealMode: document.getElementById('revealModeCheck').checked,
+    mode: state ? state.mode : 'pen',
+    autoPencil: document.getElementById('autoPencilCheck').checked,
+    highlightDigit: null,
+    selected: null,
+    pulsedUnits: new Set(),
+    solved: false,
+    difficulty: document.getElementById('diffSelect').value,
+    seconds: 0,
+    timerRunning: document.getElementById('timerEnabled').checked,
+  };
+  if (state.autoPencil) seedPencilMarks();
+  buildHighlightButtons();
+  buildNumberPad();
+  renderBoard();
+  updateRevealButtons();
+  setMessage('');
+  resetTimerDisplay();
+}
+
+function generateAndLoad() {
+  const size = parseInt(document.getElementById('sizeSelect').value, 10);
+  const diff = document.getElementById('diffSelect').value;
+  setMessage('Generating puzzle…', false);
+  setTimeout(() => {
+    const rec = generatePuzzle(size, diff);
+    newGameFromPuzzle(rec);
+    applyUIVisibility();
+  }, 10);
+}
+
+function restartPuzzle() {
+  if (!state) return;
+  state.values = state.puzzle.slice();
+  state.pencil = state.puzzle.map(() => new Set());
+  state.revealed = state.puzzle.map(() => false);
+  state.selected = null;
+  state.pulsedUnits = new Set();
+  state.solved = false;
+  state.seconds = 0;
+  state.timerRunning = document.getElementById('timerEnabled').checked;
+  if (state.autoPencil) seedPencilMarks();
+  renderBoard();
+  updateRevealButtons();
+  setMessage('');
+  resetTimerDisplay();
+}
+
+/* =========================================================================
+   CUSTOM PUZZLE ENTRY — let the user type in their own givens instead of
+   generating one. Reuses the normal solving state/rendering machinery by
+   treating "entry" as a special phase where no cell is a given yet.
+   ========================================================================= */
+
+let sourceMode = 'generate'; // 'generate' | 'custom'
+
+function setSource(mode) {
+  sourceMode = mode;
+  document.querySelectorAll('#sourceToggle button').forEach(b => b.classList.toggle('active', b.dataset.source === mode));
+  if (mode === 'generate') {
+    generateAndLoad();
+  } else {
+    startCustomEntry();
+  }
+}
+
+function applyUIVisibility() {
+  const isCustom = sourceMode === 'custom';
+  const entering = isCustom && state && state.isEntry;
+  const customSolving = isCustom && state && !state.isEntry;
+  document.getElementById('difficultyGroup').style.display = isCustom ? 'none' : '';
+  document.getElementById('generateOnlyRow').style.display = isCustom ? 'none' : '';
+  document.getElementById('restartRow').style.display = entering ? 'none' : '';
+  document.getElementById('customEntryGroup').style.display = entering ? '' : 'none';
+  document.getElementById('customSolvingRow').style.display = customSolving ? '' : 'none';
+  document.getElementById('solvingControls').style.display = entering ? 'none' : '';
+  setExportForCustom(isCustom);
+}
+
+function setExportForCustom(isCustom) {
+  document.getElementById('perPageSelect').disabled = isCustom;
+  document.getElementById('pageCountInput').disabled = isCustom;
+}
+
+function blankEntryState(size, values) {
+  const newCfg = makeConfig(size);
+  return {
+    cfg: newCfg,
+    state: {
+      size,
+      puzzle: null,
+      solution: null,
+      given: new Array(newCfg.cells).fill(false),
+      values: values ? values.slice() : new Array(newCfg.cells).fill(0),
+      pencil: new Array(newCfg.cells).fill(0).map(() => new Set()),
+      revealed: new Array(newCfg.cells).fill(false),
+      revealMode: false,
+      mode: 'pen',
+      autoPencil: false,
+      highlightDigit: null,
+      selected: null,
+      pulsedUnits: new Set(),
+      solved: false,
+      difficulty: 'custom',
+      seconds: 0,
+      timerRunning: false,
+      isEntry: true,
+      isCustomPuzzle: true,
+    },
+  };
+}
+
+function startCustomEntry() {
+  const size = parseInt(document.getElementById('sizeSelect').value, 10);
+  const built = blankEntryState(size, null);
+  cfg = built.cfg;
+  state = built.state;
+  buildHighlightButtons();
+  buildNumberPad();
+  renderBoard();
+  updateRevealButtons();
+  setMessage('Click a cell, then type its given number. Leave the rest blank.', false);
+  applyUIVisibility();
+}
+
+function clearEntryGrid() {
+  if (!state || !state.isEntry) return;
+  state.values = state.values.map(() => 0);
+  state.selected = null;
+  renderBoard();
+  setMessage('Grid cleared.', false);
+}
+
+// Full backtracking solve — used only after countSolutions has already
+// confirmed the entered givens have exactly one solution, so the first
+// solution found is the solution.
+function solveGridFull(puzzle, gridCfg) {
+  const { size, cells, peers } = gridCfg;
+  const work = puzzle.slice();
+  function candidatesFor(i) {
+    let used = 0;
+    for (const p of peers[i]) if (work[p]) used |= (1 << (work[p]-1));
+    return gridCfg.fullMask & ~used;
+  }
+  function backtrack() {
+    let best = -1, bestMask = 0, bestCount = 99;
+    for (let i = 0; i < cells; i++) {
+      if (work[i] === 0) {
+        const m = candidatesFor(i);
+        const pc = popcount(m);
+        if (pc === 0) return false;
+        if (pc < bestCount) { bestCount = pc; best = i; bestMask = m; if (pc===1) break; }
+      }
+    }
+    if (best === -1) return true;
+    const digits = bitDigits(bestMask, size);
+    for (const d of digits) {
+      work[best] = d;
+      if (backtrack()) return true;
+      work[best] = 0;
+    }
+    return false;
+  }
+  return backtrack() ? work : null;
+}
+
+function validateAndUsePuzzle() {
+  if (!state || !state.isEntry) return;
+  const attempt = state.values.slice();
+  const filled = attempt.filter(v => v !== 0).length;
+  if (filled === 0) {
+    setMessage('Enter at least a few numbers before validating.', false);
+    return;
+  }
+  const dupCell = attempt.findIndex((v, i) => v !== 0 && cfg.peers[i].some(p => attempt[p] === v));
+  if (dupCell !== -1) {
+    setMessage('That puzzle repeats a number in a row, column or box — fix the conflict first.', false);
+    renderBoard();
+    return;
+  }
+  const sc = countSolutions(attempt, cfg, 2);
+  if (sc === 0) {
+    setMessage('This puzzle has no valid solution — please check your entries.', false);
+    return;
+  }
+  if (sc > 1) {
+    setMessage("This puzzle can be solved more than one way. Add a few more numbers so it's unique, then validate again.", false);
+    return;
+  }
+  const solved = solveGridFull(attempt, cfg);
+  if (!solved) {
+    setMessage('Something went wrong solving that puzzle — please check your entries.', false);
+    return;
+  }
+  const record = { puzzle: attempt, solution: solved, cfg, size: state.size };
+  newGameFromPuzzle(record);
+  state.difficulty = 'custom';
+  state.isCustomPuzzle = true;
+  setMessage('Puzzle loaded — solve away!', false);
+  applyUIVisibility();
+}
+
+function editCustomPuzzle() {
+  if (!state || !state.isCustomPuzzle) return;
+  const built = blankEntryState(state.size, state.puzzle);
+  cfg = built.cfg;
+  state = built.state;
+  buildHighlightButtons();
+  buildNumberPad();
+  renderBoard();
+  updateRevealButtons();
+  setMessage('Editing your puzzle — adjust the givens then validate again.', false);
+  applyUIVisibility();
+}
+
+/* ---------- rendering ---------- */
+
+function unitIndicesFor(i) {
+  const { size, boxH, boxW, boxCols } = cfg;
+  const r = Math.floor(i/size), c = i%size;
+  const br = Math.floor(r/boxH), bc = Math.floor(c/boxW);
+  return { r, c, box: br*boxCols+bc };
+}
+
+function liveCandidates(i) {
+  if (state.values[i] !== 0) return 0;
+  let used = 0;
+  for (const p of cfg.peers[i]) if (state.values[p]) used |= (1 << (state.values[p]-1));
+  return cfg.fullMask & ~used;
+}
+
+// Fills every currently-blank empty cell with its remaining candidates as real,
+// editable pencil marks. Cells that already have some marks (manually entered,
+// or left over from an earlier seeding) are untouched, so this never clobbers
+// notes the puzzler has already been working with.
+function seedPencilMarks() {
+  for (let i = 0; i < cfg.cells; i++) {
+    if (state.given[i] || state.values[i] !== 0) continue;
+    if (state.pencil[i].size > 0) continue;
+    for (const d of bitDigits(liveCandidates(i), state.size)) state.pencil[i].add(d);
+  }
+}
+
+function displayedMarksFor(i) {
+  return [...state.pencil[i]].sort((a,b)=>a-b);
+}
+
+function hasConflict(i) {
+  const v = state.values[i];
+  if (!v) return false;
+  return cfg.peers[i].some(p => state.values[p] === v);
+}
+
+function buildHighlightButtons() {
+  const wrap = document.getElementById('highlightButtons');
+  wrap.innerHTML = '';
+  const noneBtn = document.createElement('button');
+  noneBtn.textContent = '—';
+  noneBtn.title = 'No highlight';
+  noneBtn.onclick = () => { state.highlightDigit = null; renderBoard(); updateHighlightButtons(); };
+  wrap.appendChild(noneBtn);
+  for (let d = 1; d <= state.size; d++) {
+    const b = document.createElement('button');
+    b.textContent = d;
+    b.onclick = () => { state.highlightDigit = d; renderBoard(); updateHighlightButtons(); };
+    wrap.appendChild(b);
+  }
+  updateHighlightButtons();
+}
+function updateHighlightButtons() {
+  const wrap = document.getElementById('highlightButtons');
+  [...wrap.children].forEach((b, idx) => {
+    const val = idx === 0 ? null : idx;
+    b.classList.toggle('active', state.highlightDigit === val);
+  });
+}
+
+function buildNumberPad() {
+  const pad = document.getElementById('numberPad');
+  pad.innerHTML = '';
+  for (let d = 1; d <= state.size; d++) {
+    const b = document.createElement('button');
+    b.textContent = d;
+    b.dataset.digit = d;
+    b.onclick = () => inputDigit(d);
+    pad.appendChild(b);
+  }
+  const erase = document.createElement('button');
+  erase.textContent = '⌫';
+  erase.title = 'Erase';
+  erase.onclick = () => eraseSelected();
+  pad.appendChild(erase);
+  updateNumberPadHighlight();
+}
+
+function updateNumberPadHighlight() {
+  const pad = document.getElementById('numberPad');
+  if (!state) return;
+  const showingMarks = state.mode === 'pencil' && state.selected !== null &&
+    !state.given[state.selected] && state.values[state.selected] === 0;
+  const marks = showingMarks ? state.pencil[state.selected] : null;
+  [...pad.children].forEach(btn => {
+    if (btn.dataset.digit === undefined) return; // skip the erase button
+    const d = parseInt(btn.dataset.digit, 10);
+    btn.classList.toggle('active', !!marks && marks.has(d));
+  });
+}
+
+function renderBoard() {
+  const board = document.getElementById('board');
+  const { size, boxW, boxH } = cfg;
+  board.style.gridTemplateColumns = `repeat(${size}, minmax(34px, 52px))`;
+  board.innerHTML = '';
+
+  const selUnits = state.selected !== null ? unitIndicesFor(state.selected) : null;
+
+  for (let i = 0; i < cfg.cells; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    const { r, c, box } = unitIndicesFor(i);
+
+    if (c !== size-1) cell.classList.add(((c+1) % boxW === 0) ? 'boxline-right' : 'thin-r');
+    if (r !== size-1) cell.classList.add(((r+1) % boxH === 0) ? 'boxline-bottom' : 'thin-b');
+
+    if (state.selected === i) cell.classList.add('selected');
+    else if (selUnits && (r === selUnits.r || c === selUnits.c || box === selUnits.box)) cell.classList.add('peer-shade');
+
+    const v = state.values[i];
+    if (v !== 0) {
+      cell.textContent = v;
+      if (state.given[i]) cell.classList.add('given');
+      else if (state.revealed[i]) cell.classList.add('revealed');
+      else cell.classList.add('pen-val');
+      if (!state.given[i] && hasConflict(i)) cell.classList.add('conflict');
+      if (state.highlightDigit !== null && v === state.highlightDigit) cell.classList.add('hl-value');
+    } else {
+      const marks = displayedMarksFor(i);
+      const grid = document.createElement('div');
+      grid.className = 'pencil-grid';
+      const cols = size === 9 ? 3 : 3;
+      const rowsN = size === 9 ? 3 : 2;
+      grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+      grid.style.gridTemplateRows = `repeat(${rowsN}, 1fr)`;
+      for (let d = 1; d <= size; d++) {
+        const span = document.createElement('span');
+        if (marks.includes(d)) {
+          span.textContent = d;
+          span.classList.add('shown');
+          if (state.highlightDigit === d) span.classList.add('hl');
+        }
+        grid.appendChild(span);
+      }
+      cell.appendChild(grid);
+      if (state.highlightDigit !== null && marks.includes(state.highlightDigit)) cell.classList.add('hl-cand');
+    }
+
+    cell.dataset.index = i;
+    cell.onclick = () => { state.selected = i; renderBoard(); updateRevealButtons(); updateNumberPadHighlight(); };
+    board.appendChild(cell);
+  }
+}
+
+function setMessage(msg, solved) {
+  const el = document.getElementById('message');
+  el.textContent = msg;
+  el.classList.toggle('solved', !!solved);
+}
+
+/* ---------- interaction ---------- */
+
+function inputDigit(d) {
+  if (!state || state.selected === null) return;
+  const i = state.selected;
+  if (state.given[i]) return;
+
+  if (state.mode === 'pen') {
+    state.values[i] = d;
+    const conflict = hasConflict(i);
+    renderBoard();
+    const cellEl = document.querySelector(`.cell[data-index="${i}"]`);
+    if (conflict) {
+      if (cellEl) {
+        cellEl.classList.add('flash');
+        setTimeout(() => cellEl.classList.remove('flash'), 900);
+      }
+    } else {
+      // clean up pencil marks of peers
+      for (const p of cfg.peers[i]) state.pencil[p].delete(d);
+      checkUnitCompletions(i);
+      checkSolved();
+      renderBoard();
+    }
+  } else {
+    // pencil mode: toggle mark
+    if (state.pencil[i].has(d)) state.pencil[i].delete(d);
+    else state.pencil[i].add(d);
+    renderBoard();
+    updateNumberPadHighlight();
+  }
+}
+
+function eraseSelected() {
+  if (!state || state.selected === null) return;
+  const i = state.selected;
+  if (state.given[i]) return;
+  if (state.mode === 'pen') {
+    if (state.values[i] !== 0) {
+      state.values[i] = 0;
+      state.revealed[i] = false;
+      // allow units to pulse again later
+      const { r, c, box } = unitIndicesFor(i);
+      state.pulsedUnits.delete('r'+r); state.pulsedUnits.delete('c'+c); state.pulsedUnits.delete('b'+box);
+    }
+  } else {
+    state.pencil[i].clear();
+  }
+  renderBoard();
+  updateNumberPadHighlight();
+}
+
+/* ---------- reveal mode ---------- */
+
+function applyReveal(indices) {
+  if (!state) return;
+  let changedAny = false;
+  for (const i of indices) {
+    if (state.given[i]) continue;
+    if (state.values[i] === state.solution[i]) continue;
+    state.values[i] = state.solution[i];
+    state.revealed[i] = true;
+    changedAny = true;
+    for (const p of cfg.peers[i]) state.pencil[p].delete(state.values[i]);
+  }
+  if (changedAny) {
+    for (const i of indices) checkUnitCompletions(i);
+    checkSolved();
+  }
+  renderBoard();
+  updateNumberPadHighlight();
+}
+
+function revealCell() {
+  if (state.selected === null) return;
+  applyReveal([state.selected]);
+}
+function revealRow() {
+  if (state.selected === null) return;
+  const { r } = unitIndicesFor(state.selected);
+  applyReveal(cfg.rows[r]);
+}
+function revealColumn() {
+  if (state.selected === null) return;
+  const { c } = unitIndicesFor(state.selected);
+  applyReveal(cfg.cols[c]);
+}
+function revealBox() {
+  if (state.selected === null) return;
+  const { box } = unitIndicesFor(state.selected);
+  applyReveal(cfg.boxes[box]);
+}
+function revealSolution() {
+  applyReveal([...Array(cfg.cells).keys()]);
+}
+
+function updateRevealButtons() {
+  const enabled = state && state.revealMode;
+  const hasSelection = state && state.selected !== null;
+  document.querySelectorAll('#revealButtons button').forEach(b => {
+    if (b.dataset.reveal === 'solution') b.disabled = !enabled;
+    else b.disabled = !enabled || !hasSelection;
+  });
+}
+
+function unitComplete(indices) {
+  return indices.every(idx => state.values[idx] !== 0) &&
+         new Set(indices.map(idx => state.values[idx])).size === cfg.size;
+}
+
+function checkUnitCompletions(i) {
+  const { size, rows, cols, boxes } = cfg;
+  const { r, c, box } = unitIndicesFor(i);
+  const candidates = [
+    { key: 'r'+r, indices: rows[r] },
+    { key: 'c'+c, indices: cols[c] },
+    { key: 'b'+box, indices: boxes[box] },
+  ];
+  for (const u of candidates) {
+    if (!state.pulsedUnits.has(u.key) && unitComplete(u.indices)) {
+      state.pulsedUnits.add(u.key);
+      requestAnimationFrame(() => {
+        for (const idx of u.indices) {
+          const el = document.querySelector(`.cell[data-index="${idx}"]`);
+          if (el) { el.classList.add('pulse'); setTimeout(() => el.classList.remove('pulse'), 700); }
+        }
+      });
+    }
+  }
+}
+
+function checkSolved() {
+  if (state.isEntry) return;
+  if (state.solved) return;
+  const allFilled = state.values.every(v => v !== 0);
+  if (!allFilled) return;
+  const anyConflict = state.values.some((v,i) => !state.given[i] && hasConflict(i));
+  if (anyConflict) return;
+  state.solved = true;
+  state.timerRunning = false;
+  const t = formatTime(state.seconds);
+  setMessage(`🎉 Well solved! Completed in ${t}.`, true);
+}
+
+/* ---------- keyboard ---------- */
+document.addEventListener('keydown', (e) => {
+  if (!state || state.selected === null) return;
+  const size = state.size;
+  if (e.key >= '1' && e.key <= '9') {
+    const d = parseInt(e.key, 10);
+    if (d <= size) inputDigit(d);
+  } else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') {
+    eraseSelected();
+  } else if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) {
+    e.preventDefault();
+    let r = Math.floor(state.selected/size), c = state.selected%size;
+    if (e.key==='ArrowUp') r = (r-1+size)%size;
+    if (e.key==='ArrowDown') r = (r+1)%size;
+    if (e.key==='ArrowLeft') c = (c-1+size)%size;
+    if (e.key==='ArrowRight') c = (c+1)%size;
+    state.selected = r*size+c;
+    renderBoard();
+  }
+});
+
+/* ---------- timer ---------- */
+function formatTime(total) {
+  const m = Math.floor(total/60).toString().padStart(2,'0');
+  const s = (total%60).toString().padStart(2,'0');
+  return `${m}:${s}`;
+}
+function resetTimerDisplay() {
+  document.getElementById('timerDisplay').textContent = formatTime(0);
+  document.getElementById('timerToggleBtn').textContent = state.timerRunning ? 'Pause' : 'Resume';
+}
+setInterval(() => {
+  if (state && state.timerRunning && !state.solved && document.getElementById('timerEnabled').checked) {
+    state.seconds++;
+    document.getElementById('timerDisplay').textContent = formatTime(state.seconds);
+  }
+}, 1000);
+
+/* =========================================================================
+   PDF EXPORT — 1, 2 or 4 puzzles per page, over any number of pages.
+   Requires pdf-lib loaded locally as pdf-lib.min.js
+   ========================================================================= */
+
+const PAGE_LAYOUTS = {
+  1: { rows: 1, cols: 1 },
+  2: { rows: 2, cols: 1 },
+  4: { rows: 2, cols: 2 },
+  6: { rows: 3, cols: 2 },
+};
+
+// preset grid arrangements for the answer pages (denser, portrait-biased)
+const ANSWER_LAYOUTS = {
+  8:  { rows: 4, cols: 2 },
+  12: { rows: 4, cols: 3 },
+  20: { rows: 5, cols: 4 },
+  30: { rows: 6, cols: 5 },
+  42: { rows: 7, cols: 6 },
+};
+
+// Point dimensions (72pt = 1in). A4/A5 use the standard ISO 216 values;
+// KDP 6x9 is the common 6x9in KDP paperback trim size.
+const PAPER_SIZES = {
+  a4:     { label: 'A4',      w: 595.28, h: 841.89 },
+  a5:     { label: 'A5',      w: 419.53, h: 595.28 },
+  kdp6x9: { label: 'KDP 6×9', w: 432,    h: 648    },
+};
+
+function computeGridSlots(rows, cols, sideMargin, topMargin, bottomMargin, gutter, labelH, pageW, pageH) {
+  const cellAreaW = (pageW - 2*sideMargin - (cols-1)*gutter) / cols;
+  const cellAreaH = (pageH - topMargin - bottomMargin - (rows-1)*gutter) / rows;
+  const gridSize = Math.max(6, Math.min(cellAreaW, cellAreaH - labelH));
+  const slots = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const left = sideMargin + c*(cellAreaW+gutter);
+      const top = topMargin + r*(cellAreaH+gutter);
+      const x = left + (cellAreaW-gridSize)/2;
+      const labelY = pageH - top - labelH + 3;
+      const y = pageH - top - labelH - gridSize;
+      slots.push({ x, y, gridSize, labelY });
+    }
+  }
+  return slots;
+}
+
+// Margins/gutters/label heights were tuned for A4; scale them proportionally
+// for other paper sizes so smaller pages (A5, KDP 6x9) don't get squeezed by
+// A4-sized absolute margins.
+// KDP booklet standard: reserve a blank strip at the bottom of every KDP 6x9
+// page for a "Page N" stamp added later by the booklet assembler. Only
+// applies to the kdp6x9 paper size — other sizes are unaffected. This is a
+// fixed (unscaled) value since KDP 6x9 is a fixed physical page size.
+const KDP_BOTTOM_RESERVE = 60; // ~0.83in, room for a centred 10pt "Page N" stamp
+// Small buffer between the last row of content and the reserved stamp strip,
+// and dedicated top clearance for each header style so the header text never
+// overlaps the first row's puzzle numbers.
+const KDP_BOTTOM_MARGIN_CONTENT = 10;
+const KDP_TOP_MARGIN_PUZZLE = 42;
+const KDP_TOP_MARGIN_ANSWERS = 36;
+
+function computeSlots(perPage, paperKey) {
+  const { w: pageW, h: pageH } = PAPER_SIZES[paperKey];
+  const scale = pageW / 595.28;
+  const { rows, cols } = PAGE_LAYOUTS[perPage];
+  const isKdp = paperKey === 'kdp6x9';
+  const sideMargin = isKdp ? 30 : 36*scale;
+  const topMargin = isKdp ? KDP_TOP_MARGIN_PUZZLE : 36*scale;
+  const bottomMargin = isKdp ? (KDP_BOTTOM_MARGIN_CONTENT + KDP_BOTTOM_RESERVE) : 36*scale;
+  const slots = computeGridSlots(rows, cols, sideMargin, topMargin, bottomMargin, 24*scale, 16*scale, pageW, pageH);
+  return { slots, pageW, pageH };
+}
+
+function computeAnswerSlots(perPage, paperKey) {
+  const { w: pageW, h: pageH } = PAPER_SIZES[paperKey];
+  const scale = pageW / 595.28;
+  const { rows, cols } = ANSWER_LAYOUTS[perPage];
+  const isKdp = paperKey === 'kdp6x9';
+  const sideMargin = isKdp ? 30 : 24*scale;
+  const topMargin = isKdp ? KDP_TOP_MARGIN_ANSWERS : 24*scale;
+  const bottomMargin = isKdp ? (KDP_BOTTOM_MARGIN_CONTENT + KDP_BOTTOM_RESERVE) : 24*scale;
+  return computeGridSlots(rows, cols, sideMargin, topMargin, bottomMargin, 8*scale, 9*scale, pageW, pageH);
+}
+
+// KDP booklet standard: puzzle-name header, alternating outer-edge alignment
+// (right-aligned on odd pages, left-aligned on even pages), no page numbers.
+// Falls back to the app's previous left-aligned header for A4/A5. Answer
+// pages use a smaller/higher header (kind='answers') so 8-12-per-page grids
+// have room below it — matching the smaller KDP_TOP_MARGIN_ANSWERS reserve.
+function drawKdpHeader(page, text, boldFont, rgb, pageW, pageH, pageNumber, paperKey, kind) {
+  kind = kind || 'puzzle';
+  const size = kind === 'answers' ? 8 : 11;
+  const y = kind === 'answers' ? (pageH - 26) : (pageH - 32);
+  if (paperKey !== 'kdp6x9') {
+    page.drawText(text, { x: 36, y: pageH - 24, size: 11, font: boldFont, color: rgb(0.35,0.35,0.35) });
+    return;
+  }
+  const isOdd = pageNumber % 2 === 1;
+  const margin = 36;
+  const textWidth = boldFont.widthOfTextAtSize(text, size);
+  const x = isOdd ? (pageW - margin - textWidth) : margin;
+  page.drawText(text, { x, y, size, font: boldFont, color: rgb(0.35,0.35,0.35) });
+}
+
+async function exportPdf() {
+  if (typeof PDFLib === 'undefined') {
+    alert('PDF export needs the pdf-lib library.\n\nPlease download "pdf-lib.min.js" (e.g. from https://unpkg.com/pdf-lib/dist/pdf-lib.min.js) and place it in the same folder as this HTML file, then reload the page.');
+    return;
+  }
+  const exportBtn = document.getElementById('exportBtn');
+  exportBtn.disabled = true;
+  const originalLabel = exportBtn.textContent;
+
+  try {
+    const paperKey = document.getElementById('paperSizeSelect').value;
+    const size = parseInt(document.getElementById('sizeSelect').value, 10);
+    const isCustom = !!(state && state.isCustomPuzzle);
+    const isKdpBooklet = paperKey === 'kdp6x9' && !isCustom;
+    const perPage = isCustom ? 1 : parseInt(document.getElementById('perPageSelect').value, 10);
+    const answersOpt = document.getElementById('answersPerPageSelect').value;
+    // Starting puzzle number for KDP booklets that mix puzzle types across apps.
+    const startNumber = paperKey === 'kdp6x9'
+      ? Math.max(1, parseInt(document.getElementById('startNumberInput').value, 10) || 1)
+      : 1;
+
+    let puzzles = [];       // flat list of { puzzle, solution, cfg, diffLabel }
+    let pageGroups = [];    // list of { diffLabel, items: [puzzleRec,...] } — one difficulty per page
+    let diffLabel = '';     // used by the single-difficulty (non-booklet) path
+
+    if (isKdpBooklet) {
+      const DIFF_DEFS = [
+        { key: 'veryeasy', label: 'Very Easy', inputId: 'countVeryEasy' },
+        { key: 'easy',     label: 'Easy',       inputId: 'countEasy' },
+        { key: 'medium',   label: 'Medium',     inputId: 'countMedium' },
+        { key: 'hard',     label: 'Hard',       inputId: 'countHard' },
+      ];
+      const requested = DIFF_DEFS
+        .map(d => ({ ...d, count: Math.max(0, parseInt(document.getElementById(d.inputId).value, 10) || 0) }))
+        .filter(d => d.count > 0);
+
+      if (requested.length === 0) {
+        alert('Set at least one difficulty count above 0 for the KDP booklet export.');
+        exportBtn.disabled = false;
+        exportBtn.textContent = originalLabel;
+        return;
+      }
+
+      let generatedSoFar = 0;
+      const grandTotal = requested.reduce((sum, d) => sum + d.count, 0);
+      for (const d of requested) {
+        const levelPuzzles = [];
+        while (levelPuzzles.length < d.count) {
+          const rec = generatePuzzle(size, d.key);
+          const tagged = { puzzle: rec.puzzle, solution: rec.solution, cfg: rec.cfg, diffLabel: d.label };
+          levelPuzzles.push(tagged);
+          puzzles.push(tagged);
+          generatedSoFar++;
+          exportBtn.textContent = `Generating ${generatedSoFar}/${grandTotal}…`;
+          setMessage(`Building PDF — generating puzzle ${generatedSoFar} of ${grandTotal} (${d.label})…`, false);
+          await new Promise(r => setTimeout(r, 0)); // yield so the browser can paint/stay responsive
+        }
+        // Chunk this difficulty's puzzles into pages of `perPage`. The last
+        // chunk may be partial — it is never topped up with the next
+        // difficulty's puzzles, so every page stays single-level.
+        for (let i = 0; i < levelPuzzles.length; i += perPage) {
+          pageGroups.push({ diffLabel: d.label, items: levelPuzzles.slice(i, i + perPage) });
+        }
+      }
+    } else {
+      diffLabel = isCustom ? 'Custom' : document.getElementById('diffSelect').selectedOptions[0].textContent.trim();
+      const diff = isCustom ? 'custom' : document.getElementById('diffSelect').value;
+      const numPages = isCustom ? 1 : Math.max(1, parseInt(document.getElementById('pageCountInput').value, 10) || 1);
+      const total = perPage * numPages;
+
+      if (isCustom) {
+        puzzles.push({ puzzle: state.puzzle, solution: state.solution, cfg, diffLabel });
+      } else {
+        if (state && state.size === size && state.difficulty === diff) {
+          puzzles.push({ puzzle: state.puzzle, solution: state.solution, cfg, diffLabel });
+        }
+        while (puzzles.length < total) {
+          const rec = generatePuzzle(size, diff);
+          puzzles.push({ puzzle: rec.puzzle, solution: rec.solution, cfg: rec.cfg, diffLabel });
+          exportBtn.textContent = `Generating ${puzzles.length}/${total}…`;
+          setMessage(`Building PDF — generating puzzle ${puzzles.length} of ${total}…`, false);
+          await new Promise(r => setTimeout(r, 0)); // yield so the browser can paint/stay responsive
+        }
+      }
+      for (let i = 0; i < puzzles.length; i += perPage) {
+        pageGroups.push({ diffLabel, items: puzzles.slice(i, i + perPage) });
+      }
+    }
+
+    exportBtn.textContent = 'Laying out pages…';
+    setMessage('Building PDF — laying out pages…', false);
+    await new Promise(r => setTimeout(r, 0));
+
+  const { PDFDocument, StandardFonts, rgb } = PDFLib;
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);
+
+  const { slots, pageW, pageH } = computeSlots(perPage, paperKey);
+
+  let puzzleCounter = 0; // drives sequential "#N" labels across the whole booklet
+  for (let p = 0; p < pageGroups.length; p++) {
+    const group = pageGroups[p];
+    const page = doc.addPage([pageW, pageH]);
+    const headerText = `Sudoku — ${size}×${size} — ${group.diffLabel}`;
+    drawKdpHeader(page, headerText, boldFont, rgb, pageW, pageH, p + 1, paperKey);
+    for (let s = 0; s < group.items.length; s++) {
+      const puzzleRec = group.items[s];
+      const slot = slots[s];
+      page.drawText(`#${startNumber + puzzleCounter}`, { x: slot.x, y: slot.labelY, size: 9, font: boldFont, color: rgb(0.3,0.3,0.3) });
+      drawPuzzleGrid(page, boldFont, rgb, puzzleRec.puzzle, puzzleRec.cfg, slot.x, slot.y, slot.gridSize);
+      puzzleCounter++;
+    }
+  }
+
+  if (answersOpt !== 'none') {
+    const perAnswerPage = parseInt(answersOpt, 10);
+    const answerSlots = computeAnswerSlots(perAnswerPage, paperKey);
+    const total = puzzles.length;
+    const numAnswerPages = Math.ceil(total / perAnswerPage);
+    // Continue the page-numbering sequence begun by the puzzle pages above,
+    // so alternating outer-edge header alignment stays consistent throughout.
+    const puzzlePageCount = pageGroups.length;
+    // KDP booklets spanning multiple difficulty levels get a single generic
+    // answers header, since one answer page can mix levels; the single-
+    // difficulty export path keeps the difficulty name in the header.
+    const answerHeaderText = isKdpBooklet
+      ? `Sudoku — ${size}×${size} — Answers`
+      : `Sudoku — ${size}×${size} — ${diffLabel} — Answers`;
+    for (let p = 0; p < numAnswerPages; p++) {
+      const page = doc.addPage([pageW, pageH]);
+      if (paperKey === 'kdp6x9') {
+        drawKdpHeader(page, answerHeaderText, boldFont, rgb, pageW, pageH, puzzlePageCount + p + 1, paperKey, 'answers');
+      } else {
+        page.drawText(answerHeaderText, { x: 24, y: pageH - 16, size: 9, font: boldFont, color: rgb(0.35,0.35,0.35) });
+      }
+      for (let s = 0; s < perAnswerPage; s++) {
+        const overallIdx = p*perAnswerPage + s;
+        if (overallIdx >= total) break;
+        const puzzleRec = puzzles[overallIdx];
+        const slot = answerSlots[s];
+        page.drawText(`#${startNumber + overallIdx}`, { x: slot.x, y: slot.labelY, size: 6.5, font: boldFont, color: rgb(0.3,0.3,0.3) });
+        drawPuzzleGrid(page, boldFont, rgb, puzzleRec.solution, puzzleRec.cfg, slot.x, slot.y, slot.gridSize);
+      }
+    }
+  }
+
+  const bytes = await doc.save();
+  const blob = new Blob([bytes], { type: 'application/pdf' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = isKdpBooklet
+    ? `sudoku-${size}x${size}-booklet-kdp6x9-${pageGroups.length}pg.pdf`
+    : `sudoku-${size}x${size}-${diffLabel.toLowerCase().replace(/\s+/g,'')}-${paperKey}-${perPage}up-${pageGroups.length}pg.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  setMessage('');
+  } catch (err) {
+    console.error('PDF export failed:', err);
+    setMessage('');
+    alert('Sorry, the PDF export ran into a problem:\n\n' + (err && err.message ? err.message : err));
+  } finally {
+    exportBtn.disabled = false;
+    exportBtn.textContent = originalLabel;
+  }
+}
+
+function drawPuzzleGrid(page, boldFont, rgb, puzzle, cfg, x, y, gridSize) {
+  const { size, boxW, boxH } = cfg;
+  const cellSize = gridSize / size;
+  const thin = Math.min(0.7, Math.max(0.3, cellSize * 0.035));
+  const thick = Math.min(1.8, Math.max(0.8, cellSize * 0.09));
+
+  // grid lines
+  for (let i = 0; i <= size; i++) {
+    const isThick = (i % boxW === 0);
+    page.drawLine({
+      start: { x: x + i*cellSize, y: y },
+      end: { x: x + i*cellSize, y: y + gridSize },
+      thickness: isThick ? thick : thin,
+      color: rgb(0.1,0.1,0.1),
+    });
+  }
+  for (let j = 0; j <= size; j++) {
+    const isThick = (j % boxH === 0);
+    page.drawLine({
+      start: { x: x, y: y + gridSize - j*cellSize },
+      end: { x: x + gridSize, y: y + gridSize - j*cellSize },
+      thickness: isThick ? thick : thin,
+      color: rgb(0.1,0.1,0.1),
+    });
+  }
+
+  const fontSize = cellSize * 0.5;
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      const v = puzzle[r*size+c];
+      if (v) {
+        const cx = x + c*cellSize + cellSize/2;
+        const cy = y + gridSize - r*cellSize - cellSize/2 - fontSize*0.35;
+        const txt = String(v);
+        const w = boldFont.widthOfTextAtSize(txt, fontSize);
+        page.drawText(txt, { x: cx - w/2, y: cy, size: fontSize, font: boldFont, color: rgb(0,0,0) });
+      }
+    }
+  }
+}
+
+/* =========================================================================
+   WIRE UP CONTROLS
+   ========================================================================= */
+
+document.getElementById('newPuzzleBtn').onclick = generateAndLoad;
+document.getElementById('restartBtn').onclick = restartPuzzle;
+document.getElementById('exportBtn').onclick = exportPdf;
+
+document.getElementById('sourceToggle').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-source]');
+  if (!btn) return;
+  setSource(btn.dataset.source);
+});
+document.getElementById('clearEntryBtn').addEventListener('click', clearEntryGrid);
+document.getElementById('validateEntryBtn').addEventListener('click', validateAndUsePuzzle);
+document.getElementById('editCustomBtn').addEventListener('click', editCustomPuzzle);
+document.getElementById('sizeSelect').addEventListener('change', () => {
+  if (sourceMode === 'custom' && state && state.isEntry) startCustomEntry();
+});
+
+document.getElementById('modeToggle').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-mode]');
+  if (!btn || !state) return;
+  state.mode = btn.dataset.mode;
+  [...document.getElementById('modeToggle').children].forEach(b => b.classList.toggle('active', b === btn));
+  updateNumberPadHighlight();
+});
+
+document.getElementById('autoPencilCheck').addEventListener('change', (e) => {
+  if (!state) return;
+  state.autoPencil = e.target.checked;
+  if (state.autoPencil) seedPencilMarks();
+  renderBoard();
+  updateNumberPadHighlight();
+});
+
+document.getElementById('timerToggleBtn').addEventListener('click', () => {
+  if (!state) return;
+  state.timerRunning = !state.timerRunning;
+  document.getElementById('timerToggleBtn').textContent = state.timerRunning ? 'Pause' : 'Resume';
+});
+document.getElementById('timerEnabled').addEventListener('change', (e) => {
+  document.getElementById('timerDisplay').style.visibility = e.target.checked ? 'visible' : 'hidden';
+});
+
+document.getElementById('revealModeCheck').addEventListener('change', (e) => {
+  if (!state) return;
+  state.revealMode = e.target.checked;
+  updateRevealButtons();
+});
+
+const REVEAL_ACTIONS = { cell: revealCell, row: revealRow, col: revealColumn, box: revealBox, solution: revealSolution };
+document.getElementById('revealButtons').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-reveal]');
+  if (!btn || btn.disabled || !state) return;
+  const action = REVEAL_ACTIONS[btn.dataset.reveal];
+  if (action) action();
+  updateRevealButtons();
+});
+
+function updateKdpControlsVisibility() {
+  const isKdp = document.getElementById('paperSizeSelect').value === 'kdp6x9';
+  document.getElementById('kdpCountsGroup').style.display = isKdp ? '' : 'none';
+  document.getElementById('startNumberRow').style.display = isKdp ? '' : 'none';
+  // When exporting a multi-level KDP booklet, the "page(s)" count is
+  // determined by the per-difficulty counts instead, so hide it to avoid
+  // confusion; perPageSelect (puzzles per page) still applies.
+  document.getElementById('pageCountInput').style.display = isKdp ? 'none' : '';
+  document.getElementById('pageCountLabel').style.display = isKdp ? 'none' : '';
+}
+document.getElementById('paperSizeSelect').addEventListener('change', updateKdpControlsVisibility);
+updateKdpControlsVisibility();
+
+// initial load
+generateAndLoad();
+</script>
+</body>
+</html>

@@ -1,0 +1,4013 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Story Logic Puzzle Generator</title>
+<style>
+:root{
+  --board:#26392f; --board-2:#1d2c24; --board-3:#2e453a;
+  --chalk:#f2efe6; --chalk-dim:#a8b6ab; --chalk-faint:#7d8c81;
+  --yellow:#f0d264; --pink:#e8a0ac; --blue:#93c3da;
+  --orange:#efb37a; --green:#a6d29b; --frame:#6b5334;
+  --sans:"Trebuchet MS","Segoe UI",Tahoma,Verdana,sans-serif;
+  --mono:"Consolas","Courier New",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:var(--sans); color:var(--chalk); background:#14201a;
+  padding:14px; font-size:16px; line-height:1.5;
+}
+.board{
+  max-width:1180px; margin:0 auto; background:var(--board);
+  background-image:
+    radial-gradient(circle at 18% 22%, rgba(255,255,255,.045), transparent 42%),
+    radial-gradient(circle at 78% 68%, rgba(255,255,255,.035), transparent 46%),
+    radial-gradient(circle at 46% 88%, rgba(255,255,255,.03), transparent 40%);
+  border:12px solid var(--frame);
+  border-radius:6px;
+  box-shadow:0 0 0 2px #3d2f1e inset, 0 14px 34px rgba(0,0,0,.55);
+  padding:22px 24px 30px;
+}
+header h1{
+  margin:0 0 4px; font-size:1.85rem; font-weight:700; letter-spacing:.02em;
+  text-shadow:0 0 9px rgba(242,239,230,.22);
+}
+header p.sub{margin:0 0 18px; color:var(--chalk-dim); font-size:.95rem}
+hr.rule{border:0; border-top:2px dashed rgba(242,239,230,.22); margin:20px 0}
+
+.cols{display:flex; gap:22px; align-items:flex-start; flex-wrap:wrap}
+.col-left{flex:1 1 380px; min-width:320px}
+.col-right{flex:1 1 440px; min-width:320px}
+
+fieldset{
+  border:2px dashed rgba(242,239,230,.26); border-radius:5px;
+  margin:0 0 18px; padding:14px 16px 16px; background:rgba(0,0,0,.10);
+}
+legend{padding:0 8px; font-weight:700; font-size:1.02rem; color:var(--yellow); letter-spacing:.03em}
+
+label{display:block; font-size:.82rem; color:var(--chalk-dim); margin-bottom:3px}
+select,input[type=text]{
+  font-family:var(--sans); font-size:.95rem; color:var(--chalk);
+  background:rgba(0,0,0,.28); border:1px solid rgba(242,239,230,.34);
+  border-radius:4px; padding:6px 8px; width:100%;
+}
+input[type=text]::placeholder{color:var(--chalk-faint)}
+select:focus,input[type=text]:focus{outline:2px solid var(--yellow); outline-offset:1px; border-color:var(--yellow)}
+select option{background:#1d2c24; color:var(--chalk)}
+
+.controls{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px}
+.buttons{display:flex; flex-wrap:wrap; gap:10px; margin-top:14px}
+button{
+  font-family:var(--sans); font-size:.95rem; font-weight:700; cursor:pointer;
+  color:var(--board-2); background:var(--chalk);
+  border:none; border-radius:4px; padding:9px 15px;
+  box-shadow:0 2px 0 rgba(0,0,0,.4);
+}
+button:hover{background:#fff}
+button:active{transform:translateY(1px); box-shadow:0 1px 0 rgba(0,0,0,.4)}
+button:focus-visible{outline:3px solid var(--yellow); outline-offset:2px}
+button.primary{background:var(--yellow)}
+button.primary:hover{background:#f7de85}
+button.ghost{background:transparent; color:var(--chalk); border:2px solid rgba(242,239,230,.45); box-shadow:none; padding:7px 13px}
+button.ghost:hover{background:rgba(242,239,230,.12)}
+button[disabled]{opacity:.5; cursor:default}
+
+.charrow{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px}
+.charac, .charblock{
+  border:1px solid rgba(242,239,230,.2); border-radius:5px;
+  padding:10px 12px 12px; margin-bottom:12px; background:rgba(0,0,0,.14);
+}
+.charac .title-field, .charblock .title-field{margin-bottom:9px}
+.charac .title-field input, .charblock .title-field input{font-weight:700; color:var(--yellow)}
+.vals{display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px}
+.warn{color:var(--pink); font-size:.85rem; margin:8px 0 0; min-height:1.2em}
+.note{color:var(--chalk-dim); font-size:.85rem; margin:8px 0 0; min-height:1.2em}
+.note.pending{color:var(--yellow)}
+
+.stats{display:flex; flex-wrap:wrap; gap:8px; margin:0 0 14px}
+.stat{
+  border:1px solid rgba(242,239,230,.3); border-radius:20px;
+  padding:4px 12px; font-size:.85rem; background:rgba(0,0,0,.2);
+}
+.stat b{font-size:1rem}
+.stat.pos b{color:var(--yellow)}  .stat.nlk b{color:var(--orange)}
+.stat.elk b{color:var(--green)}   .stat.neg b{color:var(--pink)}
+.stat.eit b{color:var(--blue)}    .stat.cl  b{color:var(--chalk)}
+
+ol.clues{margin:0; padding-left:1.7em; font-family:var(--mono); font-size:.95rem}
+ol.clues>li{margin-bottom:11px; padding-left:4px}
+ol.clues .stmt{display:block; margin:2px 0}
+.stmt.link{color:var(--yellow)}  .stmt.nlink{color:var(--orange)}
+.stmt.orlink{color:var(--green)} .stmt.neg{color:var(--pink)} .stmt.or{color:var(--blue)}
+
+.legend{font-size:.8rem; color:var(--chalk-dim); margin:12px 0 0}
+.legend div{display:flex; flex-wrap:wrap; gap:6px 13px; margin-top:4px}
+.legend em{font-style:normal; color:var(--chalk-faint); min-width:105px; display:inline-block}
+.legend span::before{content:"\25A0  "; }
+.legend .l1{color:var(--yellow)} .legend .l2{color:var(--orange)} .legend .l3{color:var(--green)}
+.legend .l4{color:var(--pink)}   .legend .l5{color:var(--blue)}
+
+.ambig{
+  margin:0 0 14px; padding:9px 12px; font-size:.88rem;
+  border:2px solid var(--pink); border-radius:5px; color:var(--pink);
+  background:rgba(232,160,172,.10);
+}
+.unique{
+  margin:16px 0 0; padding:9px 12px; font-size:.9rem;
+  border:2px dashed rgba(240,210,100,.5); border-radius:5px; color:var(--yellow);
+  background:rgba(240,210,100,.07);
+}
+.empty{color:var(--chalk-faint); font-style:italic; margin:6px 0}
+.working{color:var(--yellow)}
+
+table.answer{border-collapse:collapse; width:100%; margin-top:12px; font-size:.9rem}
+table.answer th,table.answer td{
+  border:1px solid rgba(242,239,230,.28); padding:6px 9px; text-align:left;
+}
+table.answer thead th{color:var(--yellow); background:rgba(0,0,0,.24)}
+table.answer td,table.answer tbody th{padding:3px 5px}
+table.answer select{
+  width:100%; font-family:var(--sans); font-size:.88rem; color:var(--chalk);
+  background:transparent; border:1px dashed rgba(242,239,230,.28);
+  border-radius:3px; padding:3px 5px; cursor:pointer;
+}
+table.answer tbody th select{font-weight:700}
+table.answer select:hover{background:rgba(0,0,0,.3); border-color:var(--yellow)}
+table.answer select:focus{outline:2px solid var(--yellow); outline-offset:1px}
+table.answer select option{background:#1d2c24; color:var(--chalk)}
+.solnote{color:var(--chalk-dim); font-size:.82rem; margin:0 0 4px}
+ol.walk{margin:8px 0 0; padding-left:1.9em; font-size:.9rem}
+ol.walk>li{margin-bottom:9px; padding-left:3px}
+ol.walk .why{color:var(--chalk-dim)}
+ol.walk .conc{color:var(--yellow); font-weight:700}
+table.stages{border-collapse:collapse; width:100%; margin-top:10px; font-size:.86rem}
+table.stages th,table.stages td{
+  border:1px solid rgba(242,239,230,.28); padding:4px 7px; text-align:center;
+}
+table.stages thead th{color:var(--yellow); background:rgba(0,0,0,.24)}
+table.stages tbody th{color:var(--chalk); text-align:left; background:rgba(0,0,0,.14)}
+table.stages td.final{background:rgba(240,210,100,.22); color:var(--yellow); font-weight:700}
+.climax{
+  margin:0 0 4px; padding:9px 12px; font-size:.92rem;
+  border:2px dashed rgba(240,210,100,.5); border-radius:5px; color:var(--yellow);
+  background:rgba(240,210,100,.07);
+}
+.climax b{color:#fff}
+table.answer tbody th{color:var(--chalk); font-weight:700; background:rgba(0,0,0,.14)}
+.hidden{display:none}
+footer{margin-top:22px; color:var(--chalk-faint); font-size:.78rem; text-align:center}
+
+.gridpanel{margin-top:4px}
+.gridopts{display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin-bottom:12px}
+.paper{
+  background:#fff; border-radius:3px; padding:12px; margin-top:14px;
+  box-shadow:0 6px 18px rgba(0,0,0,.5); overflow:auto; max-height:620px;
+}
+.paper svg{display:block; width:100%; height:auto}
+.gridnote{color:var(--chalk-dim); font-size:.82rem; margin:10px 0 0}
+#printArea{display:none}
+
+@media print{
+  body{background:#fff!important; padding:0; margin:0}
+  .board{display:none!important}
+  #printArea{display:block!important}
+  #printArea svg{width:100%; height:auto}
+  @page{margin:12mm}
+}
+
+@media (max-width:640px){
+  body{padding:6px; font-size:15px}
+  .board{padding:16px 13px 22px; border-width:8px}
+  header h1{font-size:1.45rem}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="board">
+  <header>
+    <h1>Story Logic Puzzle Generator</h1>
+    <p class="sub">Builds a fresh set of logical clues with exactly one solution, ready to rewrite as story prose. Clues range across all characteristics.</p>
+  </header>
+
+  <div class="cols">
+    <div class="col-left">
+
+      <fieldset>
+        <legend>Puzzle size</legend>
+        <div class="controls">
+          <div>
+            <label for="nChars">Characters</label>
+            <select id="nChars">
+              <option>3</option><option>4</option><option selected>5</option><option>6</option>
+            </select>
+          </div>
+          <div>
+            <label for="nCharacs">Characteristics</label>
+            <select id="nCharacs">
+              <option>3</option><option selected>4</option><option>5</option>
+            </select>
+          </div>
+          <div>
+            <label for="orDensity">Either/or clues (both kinds)</label>
+            <select id="orDensity">
+              <option value="0">None</option>
+              <option value="1" selected>Just one</option>
+              <option value="2">A couple (up to 2)</option>
+              <option value="4">Balanced (up to 4)</option>
+              <option value="6">Many (up to 6)</option>
+            </select>
+          </div>
+          <div>
+            <label for="norStyle">“Neither … nor” phrasing</label>
+            <select id="norStyle">
+              <option value="0">Never: plain statements</option>
+              <option value="1" selected>Occasionally (pairs)</option>
+              <option value="2">Freely (up to three)</option>
+            </select>
+          </div>
+          <div>
+            <label for="helpLevel">Helper clues</label>
+            <select id="helpLevel">
+              <option value="0">None (hardest)</option>
+              <option value="1" selected>Some</option>
+              <option value="2">Plenty (easiest)</option>
+            </select>
+          </div>
+        </div>
+        <div class="buttons">
+          <button id="btnUpdate" class="ghost">Update label fields</button>
+          <button id="btnGenerate" class="primary">Generate puzzle</button>
+        </div>
+        <p class="note" id="sizeNote"></p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Your labels</legend>
+        <div class="charblock">
+          <div class="title-field" id="charTitle"></div>
+          <div class="charrow" id="charFields"></div>
+        </div>
+        <hr class="rule" style="margin:16px 0">
+        <label style="margin-bottom:7px">Characteristics and their values</label>
+        <div id="characFields"></div>
+        <p class="warn" id="labelWarn"></p>
+      </fieldset>
+
+    </div>
+
+    <div class="col-right">
+
+      <fieldset>
+        <legend>Clues</legend>
+        <div class="ambig hidden" id="clueWarn"></div>
+        <div class="stats" id="stats"></div>
+        <div id="clueArea"><p class="empty">Press “Generate puzzle” to build a clue set.</p></div>
+        <div class="legend hidden" id="clueLegend">
+          <div><em>Between values</em>
+            <span class="l1">is linked to</span>
+            <span class="l2">is not linked to … nor to</span>
+            <span class="l3">is linked either to … or to</span>
+          </div>
+          <div><em>About a character</em>
+            <span class="l4">is not / is neither … nor</span>
+            <span class="l5">is either … or</span>
+          </div>
+          <div style="margin-top:6px"><em></em>“either … or” is exclusive:
+            exactly one of the two holds, so the two can never share a character.</div>
+        </div>
+        <div id="uniqueArea"></div>
+        <div class="buttons">
+          <button id="btnCopy" class="ghost" disabled>Copy clues as text</button>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Prose solution</legend>
+        <div class="buttons" style="margin-top:0">
+          <button id="btnWalk" class="ghost" disabled>Show worked solution</button>
+          <button id="btnWalkCopy" class="ghost hidden">Copy solution</button>
+        </div>
+        <div id="walkArea" class="hidden"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Solve order</legend>
+        <div class="buttons" style="margin-top:0">
+          <button id="btnOrder" class="ghost" disabled>Show solve order</button>
+        </div>
+        <div id="orderArea" class="hidden"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Answer</legend>
+        <div class="buttons" style="margin-top:0">
+          <button id="btnAnswer" class="ghost" disabled>Show answer</button>
+        </div>
+        <div id="answerArea" class="hidden"></div>
+      </fieldset>
+
+    </div>
+  </div>
+
+  <hr class="rule">
+
+  <fieldset>
+    <legend>Save &amp; load</legend>
+    <div class="buttons" style="margin-top:0">
+      <button id="btnSave" class="primary" disabled>Save puzzle (.txt)</button>
+      <button id="btnLoad" class="ghost">Load puzzle…</button>
+      <input type="file" id="loadFile" accept=".txt,text/plain" class="hidden">
+    </div>
+    <p class="note" id="saveNote">A plain text file holding the labels, the clues and the
+      solution. It stays readable, so you can open it to work from, and loading it back
+      restores the puzzle exactly.</p>
+  </fieldset>
+
+  <fieldset class="gridpanel">
+    <legend>Solving grid</legend>
+    <div class="gridopts">
+      <div>
+        <label for="gridTitle">Grid title (optional)</label>
+        <input type="text" id="gridTitle" placeholder="e.g. The Knitting Circle">
+      </div>
+    </div>
+    <div class="buttons" style="margin-top:0">
+      <button id="btnGridSvg" class="primary">Download SVG</button>
+      <button id="btnGridPng" class="ghost">Download PNG</button>
+      <button id="btnGridPrint" class="ghost">Print / Save as PDF</button>
+    </div>
+    <p class="gridnote" id="gridNote"></p>
+    <div class="paper" id="gridPreview"></div>
+  </fieldset>
+
+  <footer>Runs entirely in this page — no installation, no network, nothing saved or sent anywhere.</footer>
+</div>
+<div id="printArea"></div>
+
+<script>
+/* ====================== CORE ENGINE ====================== */
+/* =====================================================================
+   Story Logic Puzzle Generator - core engine (v3)
+   Pure logic: no DOM, no dependencies. Runs in Node and in the browser.
+
+   MODEL
+   -----
+   n  = number of characters      (3..6)
+   k  = number of characteristics (3..5)
+   A solution is an array of k permutations.  sol[c][i] = value index
+   (0..n-1) held by character i for characteristic c.
+
+   A "slot" is a {c, v} pair: one particular value of one characteristic.
+
+   CONSTRAINTS (all true in the hidden solution)
+   ---------------------------------------------
+   Character-anchored - they name a character:
+     {t:'neg',   c, i, v}        character i does not hold that slot
+     {t:'orset', i, opts:[slot,slot]}
+                                 character i holds one of these two slots.
+                                 The slots may come from DIFFERENT
+                                 characteristics, so this cannot always be
+                                 reduced to a per-characteristic mask.
+
+   Value-anchored - they name no character, only that values share a holder:
+     {t:'link',  c1, v1, c2, v2} same holder
+     {t:'nlink', c1, v1, c2, v2} different holders
+     {t:'orlink',c1, v1, opts:[slot,slot]}
+                                 whoever holds v1 also holds one of the two
+                                 slots, which again may be drawn from
+                                 different characteristics
+
+   EXCLUSIVITY.  Both either-forms mean EXACTLY ONE option holds - "either A
+   or B" is read the way a person reads it, not as an inclusive or.  That is
+   the reading a solver will use, and it licenses a real deduction: if exactly
+   one of A and B applies to a character, then A and B cannot share a holder,
+   so "A is not linked to B" follows.  The solver below enforces exclusivity
+   rather than assuming the generator happened to produce it, so uniqueness
+   and deducibility are computed under the same reading as the wording.
+
+   PHRASES (what the author actually reads)
+   ---------------------------------------
+   Atomic constraints sharing an anchor merge into one phrase:
+     {t:'negg',   i, targets:[slot,...]}     -> "D is neither 2a nor 3b."
+     {t:'nlinkg', c1, v1, targets:[slot,...]}-> "3b is not linked to 1a nor to 2d."
+   Merging prefers targets from different characteristics, so a merged phrase
+   ranges across the puzzle rather than labouring one column.
+   ===================================================================== */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.LogicCore = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var MAX_NOR = 3;   // most targets in one "neither ... nor ..." phrase
+  var MERGE_PROB = 1; // chance that a phrase is merged at all (set per puzzle)
+
+  /* ---------- small helpers ---------- */
+
+  function makeRng(seed) {
+    // mulberry32 - deterministic, so stress tests are reproducible
+    var a = (seed >>> 0) || 1;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function shuffle(arr, rnd) {
+    for (var i = arr.length - 1; i > 0; i--) {
+      var j = Math.floor(rnd() * (i + 1));
+      var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+    return arr;
+  }
+
+  function randomPermutation(n, rnd) {
+    var p = [];
+    for (var i = 0; i < n; i++) p.push(i);
+    return shuffle(p, rnd);
+  }
+
+  function isEitherType(q) { return q.t === 'orset' || q.t === 'orlink'; }
+
+  /* "either A or A" cannot be satisfied when either/or is exclusive: holding A
+     makes both halves true, not holding it makes both false.  The generator
+     never builds one, but the solver must not quietly treat it as "A holds". */
+  function optsRepeat(q) {
+    for (var a = 0; a < q.opts.length; a++)
+      for (var b = a + 1; b < q.opts.length; b++)
+        if (q.opts[a].c === q.opts[b].c && q.opts[a].v === q.opts[b].v) return true;
+    return false;
+  }
+
+  /* Which characteristics does a constraint involve? */
+  function involved(q) {
+    var out = [], seen = {}, i;
+    var add = function (c) { if (!seen[c]) { seen[c] = 1; out.push(c); } };
+    if (q.t === 'neg') add(q.c);
+    else if (q.t === 'orset') { for (i = 0; i < q.opts.length; i++) add(q.opts[i].c); }
+    else if (q.t === 'orlink') { add(q.c1); for (i = 0; i < q.opts.length; i++) add(q.opts[i].c); }
+    else { add(q.c1); add(q.c2); }
+    return out;
+  }
+
+  /* ---------- propagation ---------- */
+
+  /*
+    Narrows each character's candidate values to a fixpoint using only
+    deductions a solver (or a person) can make without guessing.  Returns the
+    mask table, or null if the clues contradict each other.
+
+      Cell view:   mask[c][i] = values character i could still hold
+      Holder view: hold[c][v] = characters that could still hold value v
+
+    Positive links are the powerful case: two linked values must share a
+    holder, so their holder sets intersect, and that intersection chains on
+    through the puzzle.  Nothing here removes a possibility that any solution
+    could have used, so it never changes the solution count.
+
+    If every cell ends up with a single candidate the clues are not merely
+    uniquely solvable, they are solvable by STEP-BY-STEP DEDUCTION - which is
+    what a logic puzzle needs.  Mere uniqueness can require trial and error.
+  */
+  function propagate(n, k, constraints) {
+    var FULL = (1 << n) - 1;
+    var c, i, x, o, q, v;
+
+    var allowed = [];
+    for (c = 0; c < k; c++) {
+      var row = [];
+      for (i = 0; i < n; i++) row.push(FULL);
+      allowed.push(row);
+    }
+    var cross = [];
+    for (x = 0; x < constraints.length; x++) {
+      q = constraints[x];
+      if (q.t === 'neg') { allowed[q.c][q.i] &= ~(1 << q.v); continue; }
+      if ((q.t === 'orset' || q.t === 'orlink') && optsRepeat(q)) return null;
+      if (q.t === 'orset') {
+        var cs = involved(q);
+        if (cs.length === 1) {
+          var m = 0;
+          for (i = 0; i < q.opts.length; i++) m |= (1 << q.opts[i].v);
+          allowed[cs[0]][q.i] &= m;
+          continue;
+        }
+      }
+      cross.push(q);
+    }
+    for (c = 0; c < k; c++)
+      for (i = 0; i < n; i++)
+        if (allowed[c][i] === 0) return null;
+
+    var hold = [];
+    var buildHold = function () {
+      hold = [];
+      for (var cc2 = 0; cc2 < k; cc2++) {
+        var hv = [];
+        for (var vv = 0; vv < n; vv++) {
+          var bits = 0;
+          for (var ii = 0; ii < n; ii++) if (allowed[cc2][ii] & (1 << vv)) bits |= (1 << ii);
+          hv.push(bits);
+        }
+        hold.push(hv);
+      }
+    };
+    var restrictHolders = function (cc2, vv, bits) {
+      var changed = false;
+      for (var ii = 0; ii < n; ii++) {
+        if (!(bits & (1 << ii)) && (allowed[cc2][ii] & (1 << vv))) {
+          allowed[cc2][ii] &= ~(1 << vv);
+          changed = true;
+        }
+      }
+      return changed;
+    };
+
+    /* EXACTLY ONE of these options may hold for character i.
+         - if only one option is still possible, it must hold;
+         - if one option is already certain, every other must not.
+       Returns true if anything was narrowed, null-signals via `dead`. */
+    var dead = false;
+    var exclusive = function (opts, i) {
+      var live = 0, lastO = null, certain = 0, certO = null, o2;
+      for (o2 = 0; o2 < opts.length; o2++) {
+        var bit = 1 << opts[o2].v, cell = allowed[opts[o2].c][i];
+        if (cell & bit) {
+          live++; lastO = opts[o2];
+          if (cell === bit) { certain++; certO = opts[o2]; }
+        }
+      }
+      if (live === 0 || certain > 1) { dead = true; return false; }
+      var ch2 = false;
+      if (live === 1 && allowed[lastO.c][i] !== (1 << lastO.v)) {
+        allowed[lastO.c][i] = (1 << lastO.v); ch2 = true;
+      }
+      if (certain === 1) {
+        for (o2 = 0; o2 < opts.length; o2++) {
+          if (opts[o2] === certO) continue;
+          if (allowed[opts[o2].c][i] & (1 << opts[o2].v)) {
+            allowed[opts[o2].c][i] &= ~(1 << opts[o2].v); ch2 = true;
+          }
+        }
+      }
+      return ch2;
+    };
+
+    /* Because exactly one of the two options holds for that one character,
+       the two option VALUES cannot share a holder - the same deduction a
+       reader makes from an exclusive "either ... or".  So whenever one of
+       them has only one possible holder left, the other is ruled out there. */
+    var differentHolders = function (opts) {
+      if (opts.length !== 2) return false;
+      var ch2 = false, a = opts[0], b = opts[1], hb;
+      if (a.c === b.c) return false;             // same characteristic: automatic
+      if (popcount(hold[a.c][a.v]) === 1) {
+        hb = 31 - Math.clz32(hold[a.c][a.v]);
+        if (allowed[b.c][hb] & (1 << b.v)) { allowed[b.c][hb] &= ~(1 << b.v); ch2 = true; }
+      }
+      if (popcount(hold[b.c][b.v]) === 1) {
+        hb = 31 - Math.clz32(hold[b.c][b.v]);
+        if (allowed[a.c][hb] & (1 << a.v)) { allowed[a.c][hb] &= ~(1 << a.v); ch2 = true; }
+      }
+      return ch2;
+    };
+
+    var rounds = 0, changed = true;
+    while (changed && rounds++ < 40) {
+      if (dead) return null;
+      changed = false;
+      buildHold();
+
+      // all-different within each characteristic
+      for (c = 0; c < k; c++) {
+        for (i = 0; i < n; i++) {
+          var mk = allowed[c][i];
+          if (mk === 0) return null;
+          if (popcount(mk) === 1) {                  // this cell is settled
+            for (var i3 = 0; i3 < n; i3++)
+              if (i3 !== i && (allowed[c][i3] & mk)) { allowed[c][i3] &= ~mk; changed = true; }
+          }
+        }
+        for (var v2 = 0; v2 < n; v2++) {
+          var hb = hold[c][v2];
+          if (hb === 0) return null;
+          if (popcount(hb) === 1) {                  // only one character can hold it
+            var only = 31 - Math.clz32(hb);
+            if (allowed[c][only] !== (1 << v2)) { allowed[c][only] = (1 << v2); changed = true; }
+          }
+        }
+      }
+      buildHold();
+
+      for (x = 0; x < cross.length; x++) {
+        q = cross[x];
+
+        if (q.t === 'link') {
+          var common = hold[q.c1][q.v1] & hold[q.c2][q.v2];
+          if (common === 0) return null;
+          if (restrictHolders(q.c1, q.v1, common)) changed = true;
+          if (restrictHolders(q.c2, q.v2, common)) changed = true;
+
+        } else if (q.t === 'nlink') {
+          if (popcount(hold[q.c1][q.v1]) === 1) {
+            var h1 = 31 - Math.clz32(hold[q.c1][q.v1]);
+            if (allowed[q.c2][h1] & (1 << q.v2)) { allowed[q.c2][h1] &= ~(1 << q.v2); changed = true; }
+          }
+          if (popcount(hold[q.c2][q.v2]) === 1) {
+            var h2 = 31 - Math.clz32(hold[q.c2][q.v2]);
+            if (allowed[q.c1][h2] & (1 << q.v1)) { allowed[q.c1][h2] &= ~(1 << q.v1); changed = true; }
+          }
+
+        } else if (q.t === 'orset') {
+          if (exclusive(q.opts, q.i)) changed = true;
+          else if (allowed[q.opts[0].c][q.i] === 0) return null;
+          if (differentHolders(q.opts)) changed = true;
+
+        } else {   // orlink: the holder of v1 satisfies exactly one option
+          var union = 0;
+          for (o = 0; o < q.opts.length; o++) union |= hold[q.opts[o].c][q.opts[o].v];
+          var narrowed = hold[q.c1][q.v1] & union;
+          if (narrowed === 0) return null;
+          if (restrictHolders(q.c1, q.v1, narrowed)) changed = true;
+
+          // once the anchor's holder is pinned down, exclusivity applies there
+          if (popcount(hold[q.c1][q.v1]) === 1) {
+            var hh = 31 - Math.clz32(hold[q.c1][q.v1]);
+            if (exclusive(q.opts, hh)) changed = true;
+          }
+          if (differentHolders(q.opts)) changed = true;
+        }
+      }
+
+      if (dead) return null;
+      for (c = 0; c < k; c++)
+        for (i = 0; i < n; i++)
+          if (allowed[c][i] === 0) return null;
+    }
+    return dead ? null : allowed;
+  }
+
+  /* Is every cell down to a single candidate? */
+  function fullyDeduced(masks) {
+    if (!masks) return false;
+    for (var c = 0; c < masks.length; c++)
+      for (var i = 0; i < masks[c].length; i++)
+        if (popcount(masks[c][i]) !== 1) return false;
+    return true;
+  }
+
+  /* How many candidates remain in total?  0 means fully deduced. */
+  function ambiguity(masks) {
+    var total = 0;
+    for (var c = 0; c < masks.length; c++)
+      for (var i = 0; i < masks[c].length; i++)
+        total += popcount(masks[c][i]) - 1;
+    return total;
+  }
+
+  /* ---------- solution counting ---------- */
+
+  /*
+    Counts solutions, stopping at `cap` (normally 2 - we only ever need
+    "none", "exactly one" or "more than one").
+
+      1. Constraints confined to a SINGLE characteristic collapse to an
+         allowed-value bitmask per (characteristic, character).  That covers
+         every 'neg' and any 'orset' whose two options happen to share a
+         characteristic.
+      2. Enumerate the permutations of each characteristic that fit its masks
+         (worst case 720 at n = 6, so cheap).
+      3. Search characteristic by characteristic.  A positive link FORCES a
+         cell, so we look up a pre-indexed candidate list rather than scanning
+         every permutation.  Everything else is a filter, evaluated at the
+         step that places the LAST characteristic it mentions - which is why
+         cross-characteristic disjunctions cost more than the old
+         single-column ones.
+  */
+  function countSolutions(n, k, constraints, cap) {
+    cap = cap || 2;
+    var FULL = (1 << n) - 1;
+    var c, i, x, q, o;
+
+    // 1. masks from constraints confined to a single characteristic
+    var allowed = [];
+    for (c = 0; c < k; c++) {
+      var row = [];
+      for (i = 0; i < n; i++) row.push(FULL);
+      allowed.push(row);
+    }
+    var cross = [];
+    for (x = 0; x < constraints.length; x++) {
+      q = constraints[x];
+      if (q.t === 'neg') { allowed[q.c][q.i] &= ~(1 << q.v); continue; }
+      if (q.t === 'orset' || q.t === 'orlink') {
+        if (optsRepeat(q)) return 0;
+      }
+      if (q.t === 'orset') {
+        var cs = involved(q);
+        if (cs.length === 1) {
+          // distinct values in one characteristic: holding one rules the other
+          // out automatically, so the mask already says "exactly one"
+          var m = 0;
+          for (i = 0; i < q.opts.length; i++) m |= (1 << q.opts[i].v);
+          allowed[cs[0]][q.i] &= m;
+          continue;
+        }
+      }
+      cross.push(q);
+    }
+    for (c = 0; c < k; c++)
+      for (i = 0; i < n; i++)
+        if (allowed[c][i] === 0) return 0;
+
+    // 1b. propagate before searching: it shrinks the tree enormously, and
+    //     proving uniqueness means exhausting that tree.
+    if (cross.length) {
+      var prop = propagate(n, k, constraints);
+      if (!prop) return 0;
+      allowed = prop;
+    }
+
+    // 2. search order: characteristics already tied to placed ones first
+    var adj = [], crossCs = [];
+    for (c = 0; c < k; c++) adj.push({});
+    for (x = 0; x < cross.length; x++) {
+      var cl = involved(cross[x]);
+      crossCs.push(cl);
+      for (i = 0; i < cl.length; i++)
+        for (var j = i + 1; j < cl.length; j++) { adj[cl[i]][cl[j]] = 1; adj[cl[j]][cl[i]] = 1; }
+    }
+    var order = [], placed = {};
+    while (order.length < k) {
+      var best = -1, bestTies = -1;
+      for (c = 0; c < k; c++) {
+        if (placed[c]) continue;
+        var ties = 0;
+        for (var d in adj[c]) if (placed[d]) ties++;
+        if (ties > bestTies) { best = c; bestTies = ties; }
+      }
+      order.push(best); placed[best] = 1;
+    }
+    var pos = [];
+    for (var s = 0; s < k; s++) pos[order[s]] = s;
+
+    var atStep = [];
+    for (s = 0; s < k; s++) atStep.push([]);
+    for (x = 0; x < cross.length; x++) {
+      var last = 0;
+      for (i = 0; i < crossCs[x].length; i++) last = Math.max(last, pos[crossCs[x][i]]);
+      atStep[last].push(cross[x]);
+    }
+
+    // 3. search.  At each step every constraint that can be reduced to a mask
+    //    on the characteristic being placed IS reduced to one, so permutations
+    //    are enumerated already-pruned rather than generated then filtered.
+    //    Only constraints anchored on the new characteristic itself (where the
+    //    holder is unknown until the permutation exists) survive as leaf tests.
+    var chosen = new Array(k);
+    var inv = [];
+    for (c = 0; c < k; c++) inv.push(new Array(n));
+    var found = 0;
+
+    function step(sIdx) {
+      if (found >= cap) return;
+      if (sIdx === k) { found++; return; }
+      var cc = order[sIdx];
+
+      var mask = allowed[cc].slice();
+      var leaf = [], list = atStep[sIdx], h, bits, inCcBits, discharged;
+
+      for (var f = 0; f < list.length; f++) {
+        var F = list[f];
+
+        if (F.t === 'link') {
+          if (F.c1 === cc) mask[inv[F.c2][F.v2]] &= (1 << F.v1);
+          else mask[inv[F.c1][F.v1]] &= (1 << F.v2);
+          continue;
+        }
+
+        if (F.t === 'nlink') {
+          if (F.c1 === cc) { leaf.push(F); continue; }   // holder unknown yet
+          mask[inv[F.c1][F.v1]] &= ~(1 << F.v2);
+          continue;
+        }
+
+        if (F.t === 'orset') {
+          var trues = 0;
+          inCcBits = 0;
+          for (o = 0; o < F.opts.length; o++) {
+            if (F.opts[o].c === cc) { inCcBits |= (1 << F.opts[o].v); continue; }
+            if (chosen[F.opts[o].c][F.i] === F.opts[o].v) trues++;
+          }
+          if (trues > 1) return;                  // two options hold: breaks exclusivity
+          if (trues === 1) mask[F.i] &= ~inCcBits;   // one holds, so the rest must not
+          else {
+            if (!inCcBits) return;                // none holds and none left to hold
+            mask[F.i] &= inCcBits;                // exactly one of these must hold
+          }
+          continue;
+        }
+
+        // orlink
+        if (F.c1 === cc) { leaf.push(F); continue; }
+        h = inv[F.c1][F.v1];
+        var oTrues = 0;
+        inCcBits = 0;
+        for (o = 0; o < F.opts.length; o++) {
+          if (F.opts[o].c === cc) { inCcBits |= (1 << F.opts[o].v); continue; }
+          if (chosen[F.opts[o].c][h] === F.opts[o].v) oTrues++;
+        }
+        if (oTrues > 1) return;                   // exclusivity broken
+        if (oTrues === 1) mask[h] &= ~inCcBits;
+        else {
+          if (!inCcBits) return;
+          mask[h] &= inCcBits;
+        }
+      }
+
+      // most-constrained character first, so dead branches die early
+      var cells = [];
+      for (i = 0; i < n; i++) {
+        if (mask[i] === 0) return;
+        cells.push(i);
+      }
+      cells.sort(function (a, b) { return popcount(mask[a]) - popcount(mask[b]); });
+
+      var perm = new Array(n);
+      var newInv = new Array(n);
+
+      (function assign(depth, used) {
+        if (found >= cap) return;
+        if (depth === n) {
+          for (var y = 0; y < n; y++) newInv[perm[y]] = y;
+          for (var g = 0; g < leaf.length; g++) {
+            var F2 = leaf[g], hh = newInv[F2.v1], ok;
+            if (F2.t === 'nlink') {
+              if ((F2.c2 === cc ? perm : chosen[F2.c2])[hh] === F2.v2) return;
+            } else {
+              // exactly one option must hold, not merely at least one
+              var cnt = 0;
+              for (var oo = 0; oo < F2.opts.length; oo++) {
+                var pp = (F2.opts[oo].c === cc) ? perm : chosen[F2.opts[oo].c];
+                if (pp[hh] === F2.opts[oo].v) cnt++;
+              }
+              if (cnt !== 1) return;
+            }
+          }
+          chosen[cc] = perm.slice();
+          for (y = 0; y < n; y++) inv[cc][chosen[cc][y]] = y;
+          step(sIdx + 1);
+          return;
+        }
+        var cell = cells[depth];
+        var mm = mask[cell] & ~used;
+        while (mm) {
+          var bit = mm & -mm;
+          perm[cell] = 31 - Math.clz32(bit);
+          assign(depth + 1, used | bit);
+          if (found >= cap) return;
+          mm ^= bit;
+        }
+      })(0, 0);
+    }
+
+    step(0);
+    return found;
+  }
+
+  function popcount(x) {
+    x = x - ((x >> 1) & 0x55555555);
+    x = (x & 0x33333333) + ((x >> 2) & 0x33333333);
+    return (((x + (x >> 4)) & 0x0F0F0F0F) * 0x01010101) >> 24;
+  }
+
+
+  /* ---------- ordinary solving-grid logic ---------- */
+  /*
+    What a person with a pencil and the classic grid can actually do:
+      1. cross off cells a clue rules out, mark cells a clue confirms;
+      2. in any row or column of a block: a tick rules out the rest, and one
+         cell left open must be the tick;
+      3. transitivity: if A goes with B, then whatever is ticked or crossed
+         against B is ticked or crossed against A too.
+    plus the obvious reading of "either X or Y" (rule one out, the other is
+    in; confirm one, the other is out).  Nothing cleverer than that.
+
+    The characters are treated as one more category, so every block of the
+    grid is covered.  The generator insists that a puzzle is finished by THIS
+    solver, which is a far fairer test of "can a person do it on a grid" than
+    the stronger propagation used elsewhere.
+  */
+  function gridSolve(n, k, constraints) {
+    var K = k + 1, a, b, c, x, q, i, j, v;
+    var st = [], when = [];
+    for (a = 0; a < K; a++) {
+      st.push([]); when.push([]);
+      for (b = 0; b < K; b++) {
+        st[a].push(a === b ? null : new Int8Array(n * n));
+        when[a].push(a === b ? null : new Int16Array(n * n));
+      }
+    }
+    var bad = false, changed = false, rd = 0;
+
+    function set(a1, va, b1, vb, val) {
+      var cur = st[a1][b1][va * n + vb];
+      if (cur === val) return;
+      if (cur !== 0) { bad = true; return; }
+      st[a1][b1][va * n + vb] = val; st[b1][a1][vb * n + va] = val;
+      when[a1][b1][va * n + vb] = rd; when[b1][a1][vb * n + va] = rd;
+      changed = true;
+    }
+    function setAny(a1, va, b1, vb, val) {
+      if (a1 === b1) { if ((va === vb) !== (val === 1)) bad = true; return; }
+      set(a1, va, b1, vb, val);
+    }
+
+    var eithers = [];
+    for (x = 0; x < constraints.length; x++) {
+      q = constraints[x];
+      if (q.t === 'neg') setAny(q.c, q.v, k, q.i, -1);
+      else if (q.t === 'link') setAny(q.c1, q.v1, q.c2, q.v2, 1);
+      else if (q.t === 'nlink') setAny(q.c1, q.v1, q.c2, q.v2, -1);
+      else if (q.t === 'orset') eithers.push({ x: { c: k, v: q.i }, ys: q.opts });
+      else if (q.t === 'orlink') eithers.push({ x: { c: q.c1, v: q.v1 }, ys: q.opts });
+    }
+    for (x = 0; x < eithers.length; x++) {
+      var e = eithers[x], y0 = e.ys[0], y1 = e.ys[1];
+      if (y0.c === e.x.c || y1.c === e.x.c || (y0.c === y1.c && y0.v === y1.v)) { bad = true; continue; }
+      if (y0.c === y1.c)             // both options in one category: nothing else there
+        for (v = 0; v < n; v++)
+          if (v !== y0.v && v !== y1.v) set(e.x.c, e.x.v, y0.c, v, -1);
+    }
+
+    function lines() {
+      var a1, b1, yes, unk, last, s1, M;
+      for (a1 = 0; a1 < K && !bad; a1++) for (b1 = a1 + 1; b1 < K && !bad; b1++) {
+        M = st[a1][b1];
+        for (i = 0; i < n; i++) {
+          yes = 0; unk = 0; last = -1;                       // row
+          for (j = 0; j < n; j++) { s1 = M[i * n + j]; if (s1 === 1) yes++; else if (s1 === 0) { unk++; last = j; } }
+          if (yes > 1 || (yes === 0 && unk === 0)) { bad = true; return; }
+          if (yes === 1) { if (unk) for (j = 0; j < n; j++) if (M[i * n + j] === 0) set(a1, i, b1, j, -1); }
+          else if (unk === 1) set(a1, i, b1, last, 1);
+          yes = 0; unk = 0; last = -1;                       // column
+          for (j = 0; j < n; j++) { s1 = M[j * n + i]; if (s1 === 1) yes++; else if (s1 === 0) { unk++; last = j; } }
+          if (yes > 1 || (yes === 0 && unk === 0)) { bad = true; return; }
+          if (yes === 1) { if (unk) for (j = 0; j < n; j++) if (M[j * n + i] === 0) set(a1, j, b1, i, -1); }
+          else if (unk === 1) set(a1, last, b1, i, 1);
+        }
+      }
+    }
+    function trans() {
+      var a1, b1, c1, va, vb, vc, xx, yy;
+      for (a1 = 0; a1 < K; a1++) for (b1 = a1 + 1; b1 < K; b1++)
+        for (c1 = 0; c1 < K; c1++) {
+          if (c1 === a1 || c1 === b1) continue;
+          for (va = 0; va < n; va++) for (vb = 0; vb < n; vb++) {
+            if (st[a1][b1][va * n + vb] !== 1) continue;
+            for (vc = 0; vc < n; vc++) {
+              xx = st[a1][c1][va * n + vc]; yy = st[b1][c1][vb * n + vc];
+              if (xx !== 0 && yy === 0) set(b1, vb, c1, vc, xx);
+              else if (yy !== 0 && xx === 0) set(a1, va, c1, vc, yy);
+              else if (xx !== 0 && xx !== yy) bad = true;
+            }
+          }
+        }
+    }
+    function eitherRule() {
+      for (var z = 0; z < eithers.length; z++) {
+        var ee = eithers[z], p0 = ee.ys[0], p1 = ee.ys[1], s0, s1;
+        if (p0.c === ee.x.c || p1.c === ee.x.c) continue;
+        s0 = st[ee.x.c][p0.c][ee.x.v * n + p0.v];
+        if (s0 !== 0) set(ee.x.c, ee.x.v, p1.c, p1.v, -s0);
+        s1 = st[ee.x.c][p1.c][ee.x.v * n + p1.v];
+        if (s1 !== 0) set(ee.x.c, ee.x.v, p0.c, p0.v, -s1);
+      }
+    }
+
+    var rounds = 0, guard = 0;
+    while (!bad && guard++ < 300) {
+      rd = rounds + 1; changed = false;
+      lines(); if (bad) break;
+      trans(); if (bad) break;
+      eitherRule(); if (bad) break;
+      if (!changed) break;
+      rounds++;
+    }
+    var unknown = 0;
+    for (a = 0; a < K; a++) for (b = a + 1; b < K; b++)
+      for (i = 0; i < n * n; i++) if (st[a][b][i] === 0) unknown++;
+    return { solved: !bad && unknown === 0, bad: bad, rounds: rounds, unknown: unknown, st: st, when: when };
+  }
+
+  /* One more true statement aimed at a cell the grid has not yet settled, so
+     the generator closes a puzzle the way a setter would: by handing over
+     plain facts, not by leaning on clever either/or reasoning. */
+  function pickGridClue(gs, n, k, sol, rnd, blockedNeg, blockedNlink) {
+    var pos = [], other = [], a, b, va, vb;
+    for (a = 0; a <= k; a++) for (b = a + 1; b <= k; b++)
+      for (va = 0; va < n; va++) for (vb = 0; vb < n; vb++) {
+        if (gs.st[a][b][va * n + vb] !== 0) continue;
+        if (b < k) {
+          var same = sol[a].indexOf(va) === sol[b].indexOf(vb);
+          if (same) pos.push({ t: 'link', c1: a, v1: va, c2: b, v2: vb });
+          else {
+            var c1 = a, v1 = va, c2 = b, v2 = vb;
+            if (rnd() < 0.5) { c1 = b; v1 = vb; c2 = a; v2 = va; }
+            if (!blockedNlink[c1 + ':' + v1 + '>' + c2 + ':' + v2])
+              other.push({ t: 'nlink', c1: c1, v1: v1, c2: c2, v2: v2 });
+          }
+        } else if (sol[a][vb] !== va && !blockedNeg[a + ':' + vb + ':' + va]) {
+          other.push({ t: 'neg', c: a, i: vb, v: va });
+        }
+      }
+    var from = (pos.length && (!other.length || rnd() < 0.4)) ? pos : other;
+    if (!from.length) from = pos.length ? pos : other;
+    return from.length ? from[Math.floor(rnd() * from.length)] : null;
+  }
+
+  /* Hand over some of what the solver would otherwise have to work out, picking
+     the facts that arrive LATEST (the ends of the longest chains), favouring
+     positives.  They are true, so uniqueness cannot be disturbed. */
+  function addHelpers(n, k, sol, list, count, rnd, blockedNeg, blockedNlink) {
+    if (count <= 0) return list;
+    var gs = gridSolve(n, k, list);
+    if (!gs.solved) return list;
+    var cands = [], a, b, va, vb, w;
+    for (a = 0; a <= k; a++) for (b = a + 1; b <= k; b++)
+      for (va = 0; va < n; va++) for (vb = 0; vb < n; vb++) {
+        w = gs.when[a][b][va * n + vb];
+        if (w < 1) continue;                       // already stated, or not derived
+        var item = null, bonus = 0;
+        if (b < k) {
+          if (sol[a].indexOf(va) === sol[b].indexOf(vb)) { item = { t: 'link', c1: a, v1: va, c2: b, v2: vb }; bonus = 1.5; }
+          else {
+            var c1 = a, v1 = va, c2 = b, v2 = vb;
+            if (rnd() < 0.5) { c1 = b; v1 = vb; c2 = a; v2 = va; }
+            if (!blockedNlink[c1 + ':' + v1 + '>' + c2 + ':' + v2])
+              item = { t: 'nlink', c1: c1, v1: v1, c2: c2, v2: v2 };
+          }
+        } else if (sol[a][vb] !== va && !blockedNeg[a + ':' + vb + ':' + va]) {
+          item = { t: 'neg', c: a, i: vb, v: va };
+        }
+        if (item) cands.push({ item: item, score: w + bonus + rnd() * 1.5 });
+      }
+    cands.sort(function (p, q2) { return q2.score - p.score; });
+    var out = list.slice(), seen = {}, i;
+    for (i = 0; i < out.length; i++) seen[keyOf(out[i])] = 1;
+    for (i = 0; i < cands.length && count > 0; i++) {
+      var kk = keyOf(cands[i].item);
+      if (seen[kk]) continue;
+      seen[kk] = 1; out.push(cands[i].item); count--;
+    }
+    return out;
+  }
+
+  /* ---------- candidate pools (every entry true in the hidden solution) ---------- */
+
+  function buildPools(n, k, sol, rnd) {
+    var negs = [], links = [], nlinks = [];
+    var orsSame = [], orsCross = [], olSame = [], olCross = [];
+    var c, i, j, v, c1, c2, c3;
+
+    // plain negatives
+    for (c = 0; c < k; c++)
+      for (i = 0; i < n; i++)
+        for (v = 0; v < n; v++)
+          if (v !== sol[c][i]) negs.push({ t: 'neg', c: c, i: i, v: v });
+
+    // "character i is either SLOT or SLOT" - exactly one option true.
+    // The false option may sit in the same characteristic as the true one
+    // (the classic form) or in any other (the new, wider-ranging form).
+    for (i = 0; i < n; i++) {
+      for (c1 = 0; c1 < k; c1++) {
+        var trueSlot = { c: c1, v: sol[c1][i] };
+        for (c2 = 0; c2 < k; c2++) {
+          for (v = 0; v < n; v++) {
+            if (sol[c2][i] === v) continue;               // would be a second true option
+            var pair = shuffle([trueSlot, { c: c2, v: v }], rnd);
+            var entry = { t: 'orset', i: i, opts: pair };
+            (c1 === c2 ? orsSame : orsCross).push(entry);
+          }
+        }
+      }
+    }
+
+    for (c1 = 0; c1 < k; c1++) {
+      for (c2 = c1 + 1; c2 < k; c2++) {
+        for (i = 0; i < n; i++) {
+          links.push({ t: 'link', c1: c1, v1: sol[c1][i], c2: c2, v2: sol[c2][i] });
+          for (j = 0; j < n; j++) {
+            if (j === i) continue;
+            nlinks.push({ t: 'nlink', c1: c1, v1: sol[c1][i], c2: c2, v2: sol[c2][j] });
+            nlinks.push({ t: 'nlink', c1: c2, v1: sol[c2][i], c2: c1, v2: sol[c1][j] });
+          }
+        }
+      }
+    }
+
+    // "SLOT is linked either to SLOT or to SLOT" - anchor plus one true and
+    // one false option, the options drawn from any characteristics but the
+    // anchor's own.
+    for (i = 0; i < n; i++) {
+      for (c1 = 0; c1 < k; c1++) {
+        for (c2 = 0; c2 < k; c2++) {
+          if (c2 === c1) continue;
+          var tSlot = { c: c2, v: sol[c2][i] };
+          for (c3 = 0; c3 < k; c3++) {
+            if (c3 === c1) continue;
+            for (v = 0; v < n; v++) {
+              if (sol[c3][i] === v) continue;
+              var pr = shuffle([tSlot, { c: c3, v: v }], rnd);
+              var e2 = { t: 'orlink', c1: c1, v1: sol[c1][i], opts: pr };
+              (c2 === c3 ? olSame : olCross).push(e2);
+            }
+          }
+        }
+      }
+    }
+
+    return {
+      negs: shuffle(negs, rnd),
+      links: shuffle(links, rnd),
+      nlinks: shuffle(nlinks, rnd),
+      orsSame: shuffle(orsSame, rnd), orsCross: shuffle(orsCross, rnd),
+      olSame: shuffle(olSame, rnd), olCross: shuffle(olCross, rnd)
+    };
+  }
+
+  /* Draw from a "same characteristic" and a "spanning" pool, favouring the
+     spanning one, so clue sets range across the whole puzzle. */
+  function drawMixed(same, crossP, count, rnd, crossBias, accept) {
+    var out = [], si = 0, ci = 0;
+    while (out.length < count && (si < same.length || ci < crossP.length)) {
+      var takeCross = (ci < crossP.length) && (si >= same.length || rnd() < crossBias);
+      var q = takeCross ? crossP[ci++] : same[si++];
+      if (accept && !accept(q)) continue;
+      out.push(q);
+    }
+    return out;
+  }
+
+  /* ---------- generation ---------- */
+
+  function generate(opts) {
+    var n = opts.characters, k = opts.characteristics;
+    var maxOrs = opts.maxOrs === undefined ? 4 : opts.maxOrs;
+    var maxClues = opts.maxClues || 10;
+    MAX_NOR = opts.maxNor || 3;
+    MERGE_PROB = opts.mergeProb === undefined ? 1 : opts.mergeProb;
+    var extras = opts.extras || 0;
+    var rnd = opts.rnd || makeRng((Math.random() * 4294967296) >>> 0);
+    var tries = opts.tries || 12;
+    var budgetMs = opts.budgetMs || 2500;
+    var linkFactor = opts.linkFactor === undefined ? 1.0 : opts.linkFactor;
+    var crossFactor = opts.crossFactor === undefined ? 1.6 : opts.crossFactor;
+    var crossBias = opts.crossBias === undefined ? 0.35 : opts.crossBias;
+
+    for (var attempt = 0; attempt < tries; attempt++) {
+      var pruneDeadline = Date.now() + budgetMs;
+      var sol = [];
+      for (var c = 0; c < k; c++) sol.push(randomPermutation(n, rnd));
+
+      var pool = buildPools(n, k, sol, rnd);
+      var chosen = [];
+      var q, x, y, key;
+
+      // (a) positive links first - they tie the characteristics together and
+      //     carry far more information per statement than anything else
+      var wantLinks = Math.min(pool.links.length,
+        Math.max(k - 1, Math.round(linkFactor * n * (k - 1) * 0.5) + Math.floor(rnd() * 3)));
+      var usedLink = {}, spanning = [], seen = { 0: 1 };
+      for (x = 0; x < pool.links.length && spanning.length < k - 1; x++) {
+        var L = pool.links[x];
+        if (!!seen[L.c1] !== !!seen[L.c2]) {
+          spanning.push(L); seen[L.c1] = 1; seen[L.c2] = 1; usedLink[x] = 1;
+        }
+      }
+      for (x = 0; x < spanning.length; x++) chosen.push(spanning[x]);
+      for (x = 0; x < pool.links.length && chosen.length < wantLinks; x++)
+        if (!usedLink[x]) chosen.push(pool.links[x]);
+
+      // (b) either-forms, split between the character-anchored and the
+      //     value-anchored kind, each favouring options that span
+      //     characteristics, and all sharing one cap
+      var wantEither = maxOrs <= 0 ? 0 : Math.max(1, maxOrs - Math.floor(rnd() * 2));
+      var wantOrLinks = Math.floor(rnd() * wantEither);
+      var wantOrSets = wantEither - wantOrLinks;
+
+      var orChars = {};
+      var picked = drawMixed(pool.orsSame, pool.orsCross, wantOrSets, rnd, crossBias,
+        function (e) {                       // one either/or per character, for readability
+          if (orChars[e.i]) return false;
+          orChars[e.i] = 1; return true;
+        });
+      for (x = 0; x < picked.length; x++) chosen.push(picked[x]);
+
+      var olAnchors = {};
+      picked = drawMixed(pool.olSame, pool.olCross, wantOrLinks, rnd, crossBias,
+        function (e) {                       // one either-link per anchor value
+          key = e.c1 + ':' + e.v1;
+          if (olAnchors[key]) return false;
+          olAnchors[key] = 1; return true;
+        });
+      for (x = 0; x < picked.length; x++) chosen.push(picked[x]);
+
+      /* An either-statement narrowed to two options and then a statement
+         ruling one of them out is two clues doing one clue's job.  Collect
+         what must not be contradicted. */
+      var blockedNeg = {}, blockedNlink = {};
+      for (x = 0; x < chosen.length; x++) {
+        q = chosen[x];
+        if (q.t === 'orset')
+          for (y = 0; y < q.opts.length; y++)
+            blockedNeg[q.opts[y].c + ':' + q.i + ':' + q.opts[y].v] = 1;
+        if (q.t === 'orlink')
+          for (y = 0; y < q.opts.length; y++)
+            blockedNlink[q.c1 + ':' + q.v1 + '>' + q.opts[y].c + ':' + q.opts[y].v] = 1;
+
+        /* Exclusivity already tells the reader that the two options cannot
+           share a holder, so a clue spelling that out adds nothing.  Block it
+           in both directions. */
+        if (isEitherType(q) && q.opts.length === 2 && q.opts[0].c !== q.opts[1].c) {
+          var oa = q.opts[0], ob = q.opts[1];
+          blockedNlink[oa.c + ':' + oa.v + '>' + ob.c + ':' + ob.v] = 1;
+          blockedNlink[ob.c + ':' + ob.v + '>' + oa.c + ':' + oa.v] = 1;
+        }
+      }
+
+      // (c) negative links in ANCHOR CLUSTERS.  Picked at random they almost
+      //     never share an anchor, so the compound "nor" phrasing would
+      //     hardly ever appear; clusters also prefer targets from different
+      //     characteristics so the merged phrase ranges widely.
+      var byAnchor = {};
+      for (x = 0; x < pool.nlinks.length; x++) {
+        q = pool.nlinks[x];
+        key = q.c1 + ':' + q.v1;
+        if (!byAnchor[key]) byAnchor[key] = [];
+        byAnchor[key].push(q);
+      }
+      var anchorKeys = shuffle(Object.keys(byAnchor), rnd);
+      var wantAnchors = Math.max(1, Math.round(crossFactor * n * (k - 1) * 0.30));
+      for (x = 0; x < anchorKeys.length && x < wantAnchors; x++) {
+        var cluster = byAnchor[anchorKeys[x]];
+        var perAnchor = 2 + Math.floor(rnd() * 2);
+        var takenCs = {}, takenVs = {}, got = 0;
+        for (y = 0; y < cluster.length && got < perAnchor; y++) {   // one per characteristic
+          q = cluster[y];
+          if (blockedNlink[q.c1 + ':' + q.v1 + '>' + q.c2 + ':' + q.v2]) continue;
+          if (takenCs[q.c2]) continue;
+          takenCs[q.c2] = 1; takenVs[q.c2 + ':' + q.v2] = 1;
+          chosen.push(q); got++;
+        }
+        for (y = 0; y < cluster.length && got < perAnchor; y++) {   // top up if k is small
+          q = cluster[y];
+          if (blockedNlink[q.c1 + ':' + q.v1 + '>' + q.c2 + ':' + q.v2]) continue;
+          if (takenVs[q.c2 + ':' + q.v2]) continue;
+          takenVs[q.c2 + ':' + q.v2] = 1;
+          chosen.push(q); got++;
+        }
+      }
+
+      // (d) plain negatives until the solution is forced.  Ones that would
+      //     collapse an either/or are held back and used only if the puzzle
+      //     genuinely cannot be closed without them.
+      var preferred = [], deferred = [];
+      for (x = 0; x < pool.negs.length; x++) {
+        q = pool.negs[x];
+        (blockedNeg[q.c + ':' + q.i + ':' + q.v] ? deferred : preferred).push(q);
+      }
+      var queue = preferred.concat(deferred);
+
+      /* Now close the puzzle with plain negatives - but chosen to do work.
+         Taking them in random order is hopeless: it can need over a hundred
+         before the puzzle closes.  Instead, propagate after each step and aim
+         the next negative at whichever cell is still the most ambiguous, the
+         way a setter would.  Negatives that would collapse an either/or are
+         held back and only used if nothing else will close the puzzle.
+
+         The target is a set that propagation alone can finish, so the puzzle
+         is solvable by step-by-step deduction rather than trial and error. */
+      var negIndex = {};
+      for (x = 0; x < pool.negs.length; x++) {
+        q = pool.negs[x];
+        key = q.c + ':' + q.i;
+        if (!negIndex[key]) negIndex[key] = [];
+        negIndex[key].push(q);
+      }
+
+      /* Close the puzzle on the ORDINARY GRID first: keep adding plain true
+         statements (positives and negatives) aimed at whatever the grid has
+         not settled, until pencil-and-grid logic can finish it. */
+      var gs = gridSolve(n, k, chosen), gGuard = 0;
+      if (gs.bad) continue;
+      while (!gs.solved && gGuard++ < 600) {
+        var extra = pickGridClue(gs, n, k, sol, rnd, blockedNeg, blockedNlink);
+        if (!extra) break;
+        chosen.push(extra);
+        gs = gridSolve(n, k, chosen);
+        if (gs.bad) break;
+      }
+      if (gs.bad || !gs.solved) continue;
+
+      var masks = propagate(n, k, chosen);
+      if (!masks) continue;                       // clues contradict: retry
+      var guard = 0, stalled = 0;
+
+      while (!fullyDeduced(masks) && guard++ < 400) {
+        // most ambiguous cell first, ties broken randomly
+        var bestCell = null, bestCount = 1, tie = 0;
+        for (c = 0; c < k; c++) {
+          for (var ii = 0; ii < n; ii++) {
+            var cnt = popcount(masks[c][ii]);
+            if (cnt < 2) continue;
+            if (cnt > bestCount) { bestCount = cnt; bestCell = [c, ii]; tie = 1; }
+            else if (cnt === bestCount && rnd() < 1 / (++tie)) bestCell = [c, ii];
+          }
+        }
+        if (!bestCell) break;
+
+        // rule out a value that is still a live candidate for that cell
+        var cellNegs = negIndex[bestCell[0] + ':' + bestCell[1]] || [];
+        var chosenNeg = null, fallbackNeg = null;
+        for (x = 0; x < cellNegs.length; x++) {
+          q = cellNegs[x];
+          if (!(masks[q.c][q.i] & (1 << q.v))) continue;      // already ruled out
+          if (blockedNeg[q.c + ':' + q.i + ':' + q.v]) { fallbackNeg = fallbackNeg || q; continue; }
+          chosenNeg = q; break;
+        }
+        if (!chosenNeg && fallbackNeg) {
+          /* Nothing else can narrow this cell, so we must use a negative that
+             would collapse an either/or.  Rather than print both and let the
+             reader see one clue undo another, drop the either/or it collapses
+             - the mixture is restored later by the top-up step. */
+          chosenNeg = fallbackNeg;
+          for (x = chosen.length - 1; x >= 0; x--) {
+            q = chosen[x];
+            if (q.t !== 'orset' || q.i !== chosenNeg.i) continue;
+            var kills = false;
+            for (y = 0; y < q.opts.length; y++)
+              if (q.opts[y].c === chosenNeg.c && q.opts[y].v === chosenNeg.v) kills = true;
+            if (kills) {
+              for (y = 0; y < q.opts.length; y++)
+                delete blockedNeg[q.opts[y].c + ':' + q.i + ':' + q.opts[y].v];
+              chosen.splice(x, 1);
+            }
+          }
+        }
+        if (!chosenNeg) {                        // this cell cannot be narrowed further
+          stalled++;
+          if (stalled > 2 * n * k) break;
+          masks[bestCell[0]][bestCell[1]] = 1 << 31;   // park it and move on
+          continue;
+        }
+        chosen.push(chosenNeg);
+        masks = propagate(n, k, chosen);
+        if (!masks) break;
+      }
+
+      if (!masks || !fullyDeduced(masks)) continue;
+      if (!gridSolve(n, k, chosen).solved) continue;
+      if (countSolutions(n, k, chosen, 2) !== 1) continue;    // belt and braces
+
+      // (e) drop every statement the puzzle can do without, but only while it
+      //     stays finishable on an ordinary grid
+      var pruned = prune(n, k, chosen, rnd, pruneDeadline, maxOrs > 0 ? 1 : 0);
+
+      // (f) the spec asks for a mixture of positive, negative and either/or.
+      //     A small puzzle can close before one of those is needed, so top up
+      //     what is missing; pool entries are all true in the hidden
+      //     solution, so adding one cannot disturb uniqueness.
+      pruned = topUpTypes(pruned, pool, maxOrs, blockedNeg);
+
+      // (f2) helper clues: facts a solver could eventually deduce, handed over
+      //      outright so the longest chains are broken
+      var helpCount = extras === 0 ? 0
+        : extras === 1 ? Math.max(2, Math.round(n * k * 0.2))
+        : Math.max(3, Math.round(n * k * 0.45));
+      pruned = addHelpers(n, k, sol, pruned, helpCount, rnd, blockedNeg, blockedNlink);
+
+      // (g) merge into phrases and deal out numbered clues
+      var clues = buildClues(pruned, maxClues, rnd);
+      if (!clues) continue;
+
+      /* Final guarantee before this leaves the building: every either-clue
+         must have EXACTLY ONE true option, and the puzzle must still have
+         exactly one solution under that exclusive reading.  The pool is built
+         to satisfy this, but a clue that quietly offered two true options
+         would mislead anyone reasoning from exclusivity, so it is checked
+         rather than assumed. */
+      if (!allEithersExclusive(pruned, sol)) continue;
+      if (countSolutions(n, k, pruned, 2) !== 1) continue;
+      var finalGrid = gridSolve(n, k, pruned);
+      if (!finalGrid.solved) continue;
+      if (!fullyDeduced(propagate(n, k, pruned))) continue;
+      if (typeof LogicWalk !== 'undefined' && !LogicWalk.walkthrough(n, k, clues).complete) continue;
+
+      return {
+        n: n, k: k, solution: sol, constraints: pruned,
+        clues: clues, stats: statsOf(clues), gridRounds: finalGrid.rounds
+      };
+    }
+    return null;
+  }
+
+  function countOf(list, t) {
+    var c = 0;
+    for (var i = 0; i < list.length; i++) if (list[i].t === t) c++;
+    return c;
+  }
+
+  /* Exactly one option true, for every either-form statement. */
+  function allEithersExclusive(constraints, sol) {
+    for (var x = 0; x < constraints.length; x++) {
+      var q = constraints[x];
+      if (!isEitherType(q)) continue;
+      var i = (q.t === 'orset') ? q.i : sol[q.c1].indexOf(q.v1);
+      if (i < 0) return false;
+      var trues = 0;
+      for (var o = 0; o < q.opts.length; o++)
+        if (sol[q.opts[o].c][i] === q.opts[o].v) trues++;
+      if (trues !== 1) return false;
+    }
+    return true;
+  }
+
+  function countEither(list) {
+    var c = 0;
+    for (var i = 0; i < list.length; i++) if (isEitherType(list[i])) c++;
+    return c;
+  }
+
+  function topUpTypes(list, pool, maxOrs, blockedNeg) {
+    var out = list.slice(), i;
+
+    if (!countOf(out, 'link') && pool.links.length) out.push(pool.links[0]);
+
+    if (!countOf(out, 'neg')) {
+      var pick = null;
+      for (i = 0; i < pool.negs.length; i++) {
+        var q = pool.negs[i];
+        if (!blockedNeg[q.c + ':' + q.i + ':' + q.v]) { pick = q; break; }
+      }
+      if (!pick) pick = pool.negs[0];
+      if (pick) out.push(pick);
+    }
+
+    if (countEither(out) === 0 && maxOrs > 0) {
+      /* Whichever either/or we add must not already be contradicted by a
+         negative in the set, or the two together would read as one clue
+         undoing another. */
+      var negSet = {};
+      for (i = 0; i < out.length; i++)
+        if (out[i].t === 'neg') negSet[out[i].c + ':' + out[i].i + ':' + out[i].v] = 1;
+
+      var src = pool.orsCross.concat(pool.orsSame), addition = null;
+      for (i = 0; i < src.length && !addition; i++) {
+        var cand = src[i], clash = false;
+        for (var o = 0; o < cand.opts.length; o++)
+          if (negSet[cand.opts[o].c + ':' + cand.i + ':' + cand.opts[o].v]) clash = true;
+        if (!clash) addition = cand;
+      }
+      if (addition) out.push(addition);
+    }
+
+    // de-duplicate
+    var seen = {}, uniq = [];
+    for (i = 0; i < out.length; i++) uniq.push(out[i]);
+    uniq = [];
+    for (i = 0; i < out.length; i++) {
+      var key = keyOf(out[i]);
+      if (!seen[key]) { seen[key] = 1; uniq.push(out[i]); }
+    }
+    return uniq;
+  }
+
+  function keyOf(q) {
+    var i, parts;
+    if (q.t === 'neg') return 'N' + q.c + '.' + q.i + '.' + q.v;
+    if (q.t === 'link') return 'L' + q.c1 + '.' + q.v1 + '.' + q.c2 + '.' + q.v2;
+    if (q.t === 'nlink') return 'X' + q.c1 + '.' + q.v1 + '.' + q.c2 + '.' + q.v2;
+    parts = [];
+    for (i = 0; i < q.opts.length; i++) parts.push(q.opts[i].c + '-' + q.opts[i].v);
+    parts.sort();
+    if (q.t === 'orset') return 'O' + q.i + '.' + parts.join('_');
+    return 'E' + q.c1 + '.' + q.v1 + '.' + parts.join('_');
+  }
+
+  function prune(n, k, constraints, rnd, deadline, minEither) {
+    var list = constraints.slice();
+    var idxs = [];
+    for (var i = 0; i < list.length; i++) idxs.push(i);
+    shuffle(idxs, rnd);
+
+    /* Removal PRIORITY.  Where two statements are interchangeable, whichever
+       is tried first is the one that goes.  Offering plain negatives up first
+       keeps the more varied phrasings, which by then are the ones doing real
+       work.  This changes WHICH statements survive, never how many. */
+    /* Removal order = what we are most willing to lose.  Plain negatives and
+       bulk positive links go first; the phrasings that give a clue set its
+       variety are offered up last, so they survive wherever they are doing
+       work an easier statement could have done. */
+    /* Either/or statements are the first to go, positives the last. */
+    var rank = { orset: 0, orlink: 0, neg: 1, nlink: 1, link: 2 };
+    idxs.sort(function (a, b) { return rank[list[a].t] - rank[list[b].t]; });
+
+    var removed = {};
+    var alive = function () {
+      var out = [];
+      for (var j = 0; j < list.length; j++) if (!removed[j]) out.push(list[j]);
+      return out;
+    };
+
+    for (var a = 0; a < idxs.length; a++) {
+      if (deadline && Date.now() > deadline) break;  // stop tidying; never affects uniqueness
+      var idx = idxs[a], q = list[idx];
+      var cur = alive();
+
+      // keep at least one of each type the spec wants in the mixture
+      if (q.t === 'link' && countOf(cur, 'link') <= 1) continue;
+      if (q.t === 'neg' && countOf(cur, 'neg') <= 1) continue;
+      if (isEitherType(q) && countEither(cur) <= minEither) continue;
+
+      removed[idx] = 1;
+      /* Test with propagation, not a solution count.  It is both cheaper and
+         STRICTER: it keeps the puzzle solvable by deduction, where a bare
+         uniqueness test would happily strip it back to a set that only a
+         trial-and-error search can crack. */
+      var rest = alive();
+      var gsP = gridSolve(n, k, rest);
+      if (!gsP.solved || !fullyDeduced(propagate(n, k, rest))) delete removed[idx];
+    }
+    return alive();
+  }
+
+  /* ---------- phrases ---------- */
+
+  /* Chunk an anchor's statements into phrases of at most MAX_NOR, taking one
+     per characteristic first so a merged phrase spans the puzzle. */
+  function chunkSpanning(items, charOf, rnd) {
+    var pool = shuffle(items.slice(), rnd);
+    var chunks = [];
+    while (pool.length) {
+      var chunk = [], usedC = {}, i;
+      var limit = (rnd() < MERGE_PROB) ? MAX_NOR : 1;
+      for (i = 0; i < pool.length && chunk.length < limit; i++) {
+        if (usedC[charOf(pool[i])]) continue;
+        usedC[charOf(pool[i])] = 1;
+        chunk.push(pool[i]);
+      }
+      for (i = 0; i < pool.length && chunk.length < limit; i++)
+        if (chunk.indexOf(pool[i]) < 0) chunk.push(pool[i]);
+      for (i = 0; i < chunk.length; i++) pool.splice(pool.indexOf(chunk[i]), 1);
+      chunks.push(chunk);
+    }
+    return chunks;
+  }
+
+  function toPhrases(constraints, rnd) {
+    var phrases = [], negByChar = {}, nlByAnchor = {}, i, j, q, key;
+
+    for (i = 0; i < constraints.length; i++) {
+      q = constraints[i];
+      if (q.t === 'neg') {
+        if (!negByChar[q.i]) negByChar[q.i] = [];
+        negByChar[q.i].push(q);
+      } else if (q.t === 'nlink') {
+        key = q.c1 + ':' + q.v1;
+        if (!nlByAnchor[key]) nlByAnchor[key] = [];
+        nlByAnchor[key].push(q);
+      } else {
+        phrases.push(q);
+      }
+    }
+
+    // "D is neither 2a nor 3b."
+    for (key in negByChar) {
+      var chunks = chunkSpanning(negByChar[key], function (z) { return z.c; }, rnd);
+      for (i = 0; i < chunks.length; i++) {
+        var targets = [];
+        for (j = 0; j < chunks[i].length; j++)
+          targets.push({ c: chunks[i][j].c, v: chunks[i][j].v });
+        phrases.push({ t: 'negg', i: chunks[i][0].i, targets: targets, facts: targets.length });
+      }
+    }
+
+    // "3b is not linked to 1a nor to 2d."
+    for (key in nlByAnchor) {
+      var ch2 = chunkSpanning(nlByAnchor[key], function (z) { return z.c2; }, rnd);
+      for (i = 0; i < ch2.length; i++) {
+        var tg = [];
+        for (j = 0; j < ch2[i].length; j++)
+          tg.push({ c: ch2[i][j].c2, v: ch2[i][j].v2 });
+        phrases.push({
+          t: 'nlinkg', c1: ch2[i][0].c1, v1: ch2[i][0].v1,
+          targets: tg, facts: tg.length
+        });
+      }
+    }
+    return phrases;
+  }
+
+  /*
+    Deal phrases into numbered clues:
+      - at most maxClues clues
+      - at most ONE either-form phrase per clue ("fewer than 2")
+      - spread as evenly as that allows
+  */
+  function buildClues(constraints, maxClues, rnd) {
+    var phrases = toPhrases(constraints, rnd);
+    var eithers = [], rest = [], i;
+    for (i = 0; i < phrases.length; i++)
+      (isEitherType(phrases[i]) ? eithers : rest).push(phrases[i]);
+    if (eithers.length > maxClues) return null;
+    shuffle(rest, rnd);
+
+    var nClues = Math.min(maxClues,
+      Math.max(eithers.length, Math.min(maxClues, Math.ceil(phrases.length / 3))));
+    var groups = [];
+    for (i = 0; i < nClues; i++) groups.push([]);
+    for (i = 0; i < eithers.length; i++) groups[i % nClues].push(eithers[i]);
+
+    var g = 0;
+    for (i = 0; i < rest.length; i++) {
+      var best = g % nClues;
+      for (var s = 0; s < nClues; s++) {
+        var cand = (g + s) % nClues;
+        if (groups[cand].length < groups[best].length) best = cand;
+      }
+      groups[best].push(rest[i]);
+      g++;
+    }
+
+    var nonEmpty = [];
+    for (i = 0; i < groups.length; i++) {
+      if (!groups[i].length) continue;
+      if (countEither(groups[i]) > 1) return null;
+      nonEmpty.push(groups[i]);
+    }
+    return nonEmpty;
+  }
+
+  function statsOf(clues) {
+    var s = {
+      positive: 0, negLink: 0, eitherLink: 0, negative: 0, either: 0,
+      spanning: 0, phrases: 0, facts: 0, clues: clues.length
+    };
+    for (var g = 0; g < clues.length; g++) {
+      for (var i = 0; i < clues[g].length; i++) {
+        var p = clues[g][i];
+        s.phrases++;
+        s.facts += (p.t === 'negg' || p.t === 'nlinkg') ? p.facts : 1;
+        if (p.t === 'link') s.positive++;
+        else if (p.t === 'nlinkg') s.negLink++;
+        else if (p.t === 'orlink') s.eitherLink++;
+        else if (p.t === 'negg') s.negative++;
+        else s.either++;
+        if (spansCharacteristics(p)) s.spanning++;
+      }
+    }
+    return s;
+  }
+
+  /* Does this phrase reach across more than one characteristic on its
+     right-hand side?  Used only to report how varied a clue set turned out. */
+  function spansCharacteristics(p) {
+    var list = p.targets || p.opts;
+    if (!list || list.length < 2) return false;
+    for (var i = 1; i < list.length; i++) if (list[i].c !== list[0].c) return true;
+    return false;
+  }
+
+  /* ---------- rendering ---------- */
+
+  function statementText(p, labels) {
+    var ch = labels.characters, cs = labels.characteristics;
+    var val = function (c, v) { return cs[c].values[v]; };
+    var i, out;
+
+    if (p.t === 'negg') {
+      if (p.targets.length === 1)
+        return ch[p.i] + ' is not ' + val(p.targets[0].c, p.targets[0].v) + '.';
+      out = ch[p.i] + ' is neither ' + val(p.targets[0].c, p.targets[0].v);
+      for (i = 1; i < p.targets.length; i++)
+        out += ' nor ' + val(p.targets[i].c, p.targets[i].v);
+      return out + '.';
+    }
+
+    if (p.t === 'neg')     // an unmerged single negative
+      return ch[p.i] + ' is not ' + val(p.c, p.v) + '.';
+
+    if (p.t === 'orset')
+      return ch[p.i] + ' is either ' + val(p.opts[0].c, p.opts[0].v) +
+             ' or ' + val(p.opts[1].c, p.opts[1].v) + '.';
+
+    if (p.t === 'link')
+      return val(p.c1, p.v1) + ' is linked to ' + val(p.c2, p.v2) + '.';
+
+    if (p.t === 'orlink')
+      return val(p.c1, p.v1) + ' is linked either to ' + val(p.opts[0].c, p.opts[0].v) +
+             ' or to ' + val(p.opts[1].c, p.opts[1].v) + '.';
+
+    if (p.t === 'nlink')   // an unmerged single negative link
+      return val(p.c1, p.v1) + ' is not linked to ' + val(p.c2, p.v2) + '.';
+
+    out = val(p.c1, p.v1) + ' is not linked to ' + val(p.targets[0].c, p.targets[0].v);
+    for (i = 1; i < p.targets.length; i++)
+      out += ' nor to ' + val(p.targets[i].c, p.targets[i].v);
+    return out + '.';
+  }
+
+  function phraseClass(p) {
+    if (p.t === 'link') return 'link';
+    if (p.t === 'nlinkg' || p.t === 'nlink') return 'nlink';
+    if (p.t === 'orlink') return 'orlink';
+    if (p.t === 'negg' || p.t === 'neg') return 'neg';
+    return 'or';
+  }
+
+  return {
+    makeRng: makeRng,
+    countSolutions: countSolutions,
+    propagate: propagate,
+    gridSolve: gridSolve,
+    fullyDeduced: fullyDeduced,
+    allEithersExclusive: allEithersExclusive,
+    statsOf: statsOf,
+    generate: generate,
+    statementText: statementText,
+    phraseClass: phraseClass,
+    isEitherType: isEitherType,
+    spansCharacteristics: spansCharacteristics
+  };
+});
+
+/* ====================== PROSE WALKTHROUGH ====================== */
+/* =====================================================================
+   Story Logic Puzzle Generator - prose walkthrough
+
+   Solves the puzzle one narratable step at a time and records WHY each fact
+   follows, so the app can print a solution in the style of a puzzle magazine:
+
+     Gita is not Music (Clue 1). Gita is either Music or Room 4 (Clue 4).
+     Therefore Gita is Room 4.
+
+   HOW IT DIFFERS FROM THE OTHER TWO SOLVERS
+   -----------------------------------------
+   countSolutions() answers "how many solutions"; analyse() answers "how early
+   could each fact be known".  Neither has to justify itself.  This one does,
+   so every time a possibility is crossed off it also stores the reason:
+   a clue, or the fact that another character has already taken that value.
+
+   Only PLACEMENTS are narrated - the moments a character is pinned to a value.
+   The crossings-off are the mechanism, and they appear as the supporting
+   reasons inside a step rather than as steps of their own; narrating every one
+   would run to hundreds of lines, which is why published solutions do the same.
+   That gives exactly one step per cell: 20 steps for a 5 x 4 puzzle.
+
+   No step may lean on a fact established later - the tests check that, since a
+   walkthrough that reasons in a circle is worse than none.
+
+   OUTPUT
+   ------
+   steps: [ { rule, concl:{c,i,v}, premises:[...] } ]  in solving order
+     premise kinds:
+       {t:'clue',   phrase, clue}            restate a clue, with its number
+       {t:'is',     c,i,v, step}             a fact from an earlier step
+       {t:'isnot',  c,i,v, why}              a possibility already ruled out
+       {t:'ruledout', c,i, items:[{v,why}]}  several, for one character's column
+       {t:'nobodyelse', c,v, items:[{i,why}]} nobody else can hold this value
+     why kinds:
+       {t:'clue', clue, phrase, support?:{c,i,v}}
+       {t:'taken', by:i}
+   ===================================================================== */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.LogicWalk = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  function popcount(x) {
+    x = x - ((x >> 1) & 0x55555555);
+    x = (x & 0x33333333) + ((x >> 2) & 0x33333333);
+    return (((x + (x >> 4)) & 0x0F0F0F0F) * 0x01010101) >> 24;
+  }
+  function lowBit(x) { return 31 - Math.clz32(x & -x); }
+
+  /* Atomic constraints, each tagged with the numbered clue it came from and
+     the phrase that will be quoted back to the reader. */
+  function atomsOf(clues) {
+    var out = [], g, i, t;
+    for (g = 0; g < clues.length; g++) {
+      for (i = 0; i < clues[g].length; i++) {
+        var p = clues[g][i], clue = g + 1;
+        if (p.t === 'negg') {
+          for (t = 0; t < p.targets.length; t++)
+            out.push({ t: 'neg', c: p.targets[t].c, i: p.i, v: p.targets[t].v, clue: clue, phrase: p });
+        } else if (p.t === 'nlinkg') {
+          for (t = 0; t < p.targets.length; t++)
+            out.push({ t: 'nlink', c1: p.c1, v1: p.v1, c2: p.targets[t].c, v2: p.targets[t].v,
+                       clue: clue, phrase: p });
+        } else if (p.t === 'link') {
+          out.push({ t: 'link', c1: p.c1, v1: p.v1, c2: p.c2, v2: p.v2, clue: clue, phrase: p });
+        } else if (p.t === 'orset') {
+          out.push({ t: 'orset', i: p.i, opts: p.opts, clue: clue, phrase: p });
+        } else {
+          out.push({ t: 'orlink', c1: p.c1, v1: p.v1, opts: p.opts, clue: clue, phrase: p });
+        }
+      }
+    }
+    return out;
+  }
+
+  function walkthrough(n, k, clues) {
+    var FULL = (1 << n) - 1;
+    var atoms = atomsOf(clues);
+    var c, i, v, x, o;
+
+    var mask = [], reason = [], narrated = [];
+    for (c = 0; c < k; c++) {
+      var mrow = [], rrow = [], nrow = [];
+      for (i = 0; i < n; i++) {
+        mrow.push(FULL);
+        var vr = [];
+        for (v = 0; v < n; v++) vr.push(null);
+        rrow.push(vr);
+        nrow.push(false);
+      }
+      mask.push(mrow); reason.push(rrow); narrated.push(nrow);
+    }
+
+    var steps = [], stepOf = [];
+    for (c = 0; c < k; c++) {
+      var srow = [];
+      for (i = 0; i < n; i++) srow.push(0);
+      stepOf.push(srow);
+    }
+
+    function cross(cc, ii, vv, why) {
+      if (!(mask[cc][ii] & (1 << vv))) return false;
+      mask[cc][ii] &= ~(1 << vv);
+      reason[cc][ii][vv] = why;
+      return true;
+    }
+    function settled(cc, ii) { return popcount(mask[cc][ii]) === 1; }
+
+    /* A reason may only lean on a fact the READER has already been given, so
+       rules that cite a supporting fact require it to have been narrated - not
+       merely to have become certain in the working. */
+    function narratedHolder(cc, vv) {
+      for (var ii = 0; ii < n; ii++)
+        if (narrated[cc][ii] && mask[cc][ii] === (1 << vv)) return ii;
+      return -1;
+    }
+    function holders(cc, vv) {
+      var bits = 0;
+      for (var ii = 0; ii < n; ii++) if (mask[cc][ii] & (1 << vv)) bits |= (1 << ii);
+      return bits;
+    }
+
+    /* --- what the clues rule out before any reasoning --- */
+    for (x = 0; x < atoms.length; x++) {
+      var a = atoms[x];
+      if (a.t === 'neg') cross(a.c, a.i, a.v, { t: 'clue', clue: a.clue, phrase: a.phrase });
+      else if (a.t === 'orset') {
+        // if both options sit in one characteristic, everything else is out
+        if (a.opts[0].c === a.opts[1].c) {
+          for (v = 0; v < n; v++)
+            if (v !== a.opts[0].v && v !== a.opts[1].v)
+              cross(a.opts[0].c, a.i, v, { t: 'clue', clue: a.clue, phrase: a.phrase });
+        }
+      }
+    }
+
+    /* --- crossings-off: the mechanism, cited inside steps rather than narrated --- */
+    function eliminationPass() {
+      var changed = false, y;
+
+      // one value each: a narrated character's value is nobody else's
+      for (c = 0; c < k; c++)
+        for (i = 0; i < n; i++)
+          if (narrated[c][i] && settled(c, i)) {
+            var val = lowBit(mask[c][i]);
+            for (y = 0; y < n; y++)
+              if (y !== i && cross(c, y, val, { t: 'taken', by: i })) changed = true;
+          }
+
+      for (x = 0; x < atoms.length; x++) {
+        var q = atoms[x], h, cite;
+        if (q.t === 'neg') continue;      // already applied before any reasoning
+
+        if (q.t === 'nlink') {
+          h = narratedHolder(q.c1, q.v1);
+          if (h >= 0) {
+            cite = { t: 'clue', clue: q.clue, phrase: q.phrase,
+                     support: { c: q.c1, i: h, v: q.v1 } };
+            if (cross(q.c2, h, q.v2, cite)) changed = true;
+          }
+          h = narratedHolder(q.c2, q.v2);
+          if (h >= 0) {
+            cite = { t: 'clue', clue: q.clue, phrase: q.phrase,
+                     support: { c: q.c2, i: h, v: q.v2 } };
+            if (cross(q.c1, h, q.v1, cite)) changed = true;
+          }
+
+        } else if (q.t === 'link') {
+          /* The two values share a holder, so anyone who cannot have one
+             cannot have the other.  Cite WHICH half they fail - "by Clue 3"
+             alone leaves the reader hunting. */
+          var h1 = holders(q.c1, q.v1), h2 = holders(q.c2, q.v2);
+          var common = h1 & h2;
+          for (i = 0; i < n; i++) {
+            if (common & (1 << i)) continue;
+            if (!(h2 & (1 << i)) && cross(q.c1, i, q.v1,
+                { t: 'clue', clue: q.clue, phrase: q.phrase,
+                  supportNot: { c: q.c2, i: i, v: q.v2 } })) changed = true;
+            if (!(h1 & (1 << i)) && cross(q.c2, i, q.v2,
+                { t: 'clue', clue: q.clue, phrase: q.phrase,
+                  supportNot: { c: q.c1, i: i, v: q.v1 } })) changed = true;
+          }
+
+        } else if (q.t === 'orset') {
+          if (exclusiveCross(q.opts, q.i, q)) changed = true;
+          if (differentHolders(q.opts, q)) changed = true;
+
+        } else {   // orlink
+          var union = 0;
+          for (o = 0; o < q.opts.length; o++) union |= holders(q.opts[o].c, q.opts[o].v);
+          cite = { t: 'clue', clue: q.clue, phrase: q.phrase };
+          for (i = 0; i < n; i++)
+            if (!(union & (1 << i)) && cross(q.c1, i, q.v1, cite)) changed = true;
+          h = narratedHolder(q.c1, q.v1);
+          if (h >= 0 && exclusiveCross(q.opts, h, q)) changed = true;
+          if (differentHolders(q.opts, q)) changed = true;
+        }
+      }
+      return changed;
+    }
+
+    // exactly one option holds, so once one is certain the others are out
+    function exclusiveCross(opts, who, q) {
+      var certain = null, changed = false, oo;
+      for (oo = 0; oo < opts.length; oo++)
+        if (narrated[opts[oo].c][who] && mask[opts[oo].c][who] === (1 << opts[oo].v))
+          certain = opts[oo];
+      if (!certain) return false;
+      for (oo = 0; oo < opts.length; oo++) {
+        if (opts[oo] === certain) continue;
+        if (cross(opts[oo].c, who, opts[oo].v,
+            { t: 'clue', clue: q.clue, phrase: q.phrase,
+              support: { c: certain.c, i: who, v: certain.v } })) changed = true;
+      }
+      return changed;
+    }
+
+    // exactly one option holds for one character, so the two option values
+    // cannot belong to the same character
+    function differentHolders(opts, q) {
+      if (opts.length !== 2 || opts[0].c === opts[1].c) return false;
+      var changed = false, pair = [[opts[0], opts[1]], [opts[1], opts[0]]];
+      for (var z = 0; z < 2; z++) {
+        var from = pair[z][0], to = pair[z][1];
+        var h = narratedHolder(from.c, from.v);
+        if (h < 0) continue;
+        if (cross(to.c, h, to.v,
+            { t: 'clue', clue: q.clue, phrase: q.phrase,
+              support: { c: from.c, i: h, v: from.v } })) changed = true;
+      }
+      return changed;
+    }
+
+    /* --- the narrated placements --- */
+    function ruledOutList(cc, ii, keep) {
+      var items = [];
+      for (var vv = 0; vv < n; vv++) {
+        if (vv === keep) continue;
+        items.push({ v: vv, why: reason[cc][ii][vv] });
+      }
+      return items;
+    }
+    function nobodyElseList(cc, vv, keep) {
+      var items = [];
+      for (var ii = 0; ii < n; ii++) {
+        if (ii === keep) continue;
+        items.push({ i: ii, why: reason[cc][ii][vv] });
+      }
+      return items;
+    }
+
+    function findPlacement() {
+      var q, live, dead, o, h;
+
+      /* 1. An exclusive either with only one option left.  This is the most
+            satisfying shape to read, so it is preferred where available. */
+      for (var x2 = 0; x2 < atoms.length; x2++) {
+        q = atoms[x2];
+        if (q.t !== 'orset' && q.t !== 'orlink') continue;
+
+        var who = -1;
+        if (q.t === 'orset') who = q.i;
+        else {
+          who = narratedHolder(q.c1, q.v1);
+          if (who < 0) continue;                // we have not yet said whose it is
+        }
+
+        live = []; dead = [];
+        for (o = 0; o < q.opts.length; o++)
+          (mask[q.opts[o].c][who] & (1 << q.opts[o].v) ? live : dead).push(q.opts[o]);
+        if (live.length !== 1 || dead.length === 0) continue;
+        if (narrated[live[0].c][who]) continue;
+
+        var premises = [];
+        for (o = 0; o < dead.length; o++)
+          premises.push({ t: 'isnot', c: dead[o].c, i: who, v: dead[o].v,
+                          why: reason[dead[o].c][who][dead[o].v] });
+        if (q.t === 'orlink')
+          premises.push({ t: 'is', c: q.c1, i: who, v: q.v1, step: stepOf[q.c1][who] });
+        premises.push({ t: 'clue', phrase: q.phrase, clue: q.clue });
+
+        return { rule: 'either', concl: { c: live[0].c, i: who, v: live[0].v }, premises: premises };
+      }
+
+      /* 2. Only one value left for this character. */
+      for (var c2 = 0; c2 < k; c2++)
+        for (var i2 = 0; i2 < n; i2++) {
+          if (narrated[c2][i2] || !settled(c2, i2)) continue;
+          var vv = lowBit(mask[c2][i2]);
+          return { rule: 'naked', concl: { c: c2, i: i2, v: vv },
+                   premises: [{ t: 'ruledout', c: c2, i: i2, items: ruledOutList(c2, i2, vv) }] };
+        }
+
+      /* 3. Only one character left who can hold this value. */
+      for (var c3 = 0; c3 < k; c3++)
+        for (var v3 = 0; v3 < n; v3++) {
+          h = holders(c3, v3);
+          if (popcount(h) !== 1) continue;
+          var ii = lowBit(h);
+          if (narrated[c3][ii]) continue;
+          return { rule: 'hidden', concl: { c: c3, i: ii, v: v3 },
+                   premises: [{ t: 'nobodyelse', c: c3, v: v3, items: nobodyElseList(c3, v3, ii) }] };
+        }
+
+      return null;
+    }
+
+    var guard = 0;
+    while (guard++ < 5000) {
+      while (eliminationPass()) { /* to a fixpoint */ }
+      var step = findPlacement();
+      if (!step) break;
+
+      narrated[step.concl.c][step.concl.i] = true;
+      steps.push(step);
+      var no = steps.length;
+      stepOf[step.concl.c][step.concl.i] = no;
+
+      /* Pinning the cell also crosses off its other values, and those
+         crossings-off need a reason of their own - a later step may well have
+         to explain one of them, and "no reason recorded" is not an answer. */
+      for (v = 0; v < n; v++)
+        if (v !== step.concl.v)
+          cross(step.concl.c, step.concl.i, v,
+                { t: 'self', v: step.concl.v, step: no });
+    }
+
+    return { steps: steps, complete: steps.length === n * k, placed: steps.length, total: n * k };
+  }
+
+  return { walkthrough: walkthrough, atomsOf: atomsOf };
+});
+
+/* ====================== DEDUCTION ORDER ====================== */
+/* =====================================================================
+   Story Logic Puzzle Generator - deduction order
+
+   Works out, for every cell of the solution, the EARLIEST stage at which it
+   could possibly be deduced.  A puzzle's title often points at whatever the
+   solver learns last, so this answers "what is the climax of my puzzle?"
+   without anyone having to solve it.
+
+   WHY LEVELLED ROUNDS
+   -------------------
+   Asking "which fact comes last" has no single answer if you simply solve and
+   watch, because two facts that are both available at the end could be taken
+   in either order.  So instead each round here derives everything that follows
+   from the state at the END of the previous round, and applies it all at once.
+   A cell's stage is then the first round in which it could be pinned down, no
+   matter what order a solver works in - and the deepest cells genuinely cannot
+   be known any earlier, because they depend on everything before them.
+
+   The rules are the same ones the solver's propagate() uses.  They are written
+   again here in "collect then apply" form rather than mutating as they go, and
+   a test asserts the two reach an identical fixpoint on thousands of random
+   clue sets, so the pair cannot drift apart unnoticed.
+
+   Everything below only ever removes a possibility no solution could have
+   used, so a stage number is a fact about the clues, not a guess.
+   ===================================================================== */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.LogicOrder = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  function popcount(x) {
+    x = x - ((x >> 1) & 0x55555555);
+    x = (x & 0x33333333) + ((x >> 2) & 0x33333333);
+    return (((x + (x >> 4)) & 0x0F0F0F0F) * 0x01010101) >> 24;
+  }
+
+  function lowestBit(x) { return 31 - Math.clz32(x & -x); }
+
+  function optsRepeat(q) {
+    for (var a = 0; a < q.opts.length; a++)
+      for (var b = a + 1; b < q.opts.length; b++)
+        if (q.opts[a].c === q.opts[b].c && q.opts[a].v === q.opts[b].v) return true;
+    return false;
+  }
+
+  function charsOf(q) {
+    var out = [], seen = {}, i;
+    var add = function (c) { if (!seen[c]) { seen[c] = 1; out.push(c); } };
+    if (q.t === 'neg') add(q.c);
+    else if (q.t === 'orset') { for (i = 0; i < q.opts.length; i++) add(q.opts[i].c); }
+    else if (q.t === 'orlink') { add(q.c1); for (i = 0; i < q.opts.length; i++) add(q.opts[i].c); }
+    else { add(q.c1); add(q.c2); }
+    return out;
+  }
+
+  /*
+    Returns null if the clues contradict each other, otherwise
+      {
+        stage:    stage[c][i], 1-based, or 0 if the cell never resolves
+        rounds:   [[{c,i,v}, ...], ...]   facts settled at each stage
+        last:     [{c,i,v}, ...]          facts that can only come at the end
+        stages:   how many stages the solve takes
+        resolved: how many of the n*k cells were pinned down
+        complete: were all of them
+        masks:    final candidate masks, for comparison against propagate()
+      }
+  */
+  function analyse(n, k, constraints) {
+    var FULL = (1 << n) - 1;
+    var c, i, x, o, q;
+
+    // starting point: everything a single characteristic's clues fix on their own
+    var mask = [];
+    for (c = 0; c < k; c++) {
+      var row = [];
+      for (i = 0; i < n; i++) row.push(FULL);
+      mask.push(row);
+    }
+    var cross = [];
+    for (x = 0; x < constraints.length; x++) {
+      q = constraints[x];
+      if (q.t === 'neg') { mask[q.c][q.i] &= ~(1 << q.v); continue; }
+      if ((q.t === 'orset' || q.t === 'orlink') && optsRepeat(q)) return null;
+      if (q.t === 'orset' && charsOf(q).length === 1) {
+        var m = 0;
+        for (i = 0; i < q.opts.length; i++) m |= (1 << q.opts[i].v);
+        mask[charsOf(q)[0]][q.i] &= m;
+        continue;
+      }
+      cross.push(q);
+    }
+
+    var stage = [];
+    for (c = 0; c < k; c++) {
+      var srow = [];
+      for (i = 0; i < n; i++) srow.push(0);
+      stage.push(srow);
+    }
+
+    var rounds = [], settled = 0, round = 0, dead = false;
+
+    // anything already pinned counts as stage 1: straight from the clues
+    var recordNew = function (roundNo) {
+      var found = [];
+      for (var cc = 0; cc < k; cc++)
+        for (var ii = 0; ii < n; ii++) {
+          if (mask[cc][ii] === 0) return null;
+          if (stage[cc][ii] === 0 && popcount(mask[cc][ii]) === 1) {
+            stage[cc][ii] = roundNo;
+            found.push({ c: cc, i: ii, v: lowestBit(mask[cc][ii]) });
+            settled++;
+          }
+        }
+      return found;
+    };
+
+    var first = recordNew(1);
+    if (first === null) return null;
+    rounds.push(first);
+    round = 1;
+
+    while (round < 200) {
+      // read-only snapshot: this round may only use what was known before it
+      var snap = [];
+      for (c = 0; c < k; c++) snap.push(mask[c].slice());
+
+      var hold = [];
+      for (c = 0; c < k; c++) {
+        var hv = [];
+        for (var v = 0; v < n; v++) {
+          var bits = 0;
+          for (i = 0; i < n; i++) if (snap[c][i] & (1 << v)) bits |= (1 << i);
+          hv.push(bits);
+        }
+        hold.push(hv);
+      }
+
+      // collect removals rather than applying them as we go
+      var drop = [];
+      for (c = 0; c < k; c++) {
+        var dr = [];
+        for (i = 0; i < n; i++) dr.push(0);
+        drop.push(dr);
+      }
+      var remove = function (cc, ii, bits) { drop[cc][ii] |= bits; };
+      var keepOnly = function (cc, ii, bits) { drop[cc][ii] |= (snap[cc][ii] & ~bits); };
+      // value vv of characteristic cc can only belong to one of `holders`
+      var restrictHolders = function (cc, vv, holders) {
+        for (var ii2 = 0; ii2 < n; ii2++)
+          if (!(holders & (1 << ii2))) remove(cc, ii2, 1 << vv);
+      };
+
+      /* Exactly one option holds for that character: if only one is still
+         possible it must hold; if one is already certain the rest must not. */
+      var exclusive = function (opts, who) {
+        var live = 0, lastO = null, certain = 0, certO = null, oo;
+        for (oo = 0; oo < opts.length; oo++) {
+          var bit = 1 << opts[oo].v, cell = snap[opts[oo].c][who];
+          if (cell & bit) {
+            live++; lastO = opts[oo];
+            if (cell === bit) { certain++; certO = opts[oo]; }
+          }
+        }
+        // no option can hold, or two are already certain: the clues conflict
+        if (live === 0 || certain > 1) { dead = true; return; }
+        if (live === 1) keepOnly(lastO.c, who, 1 << lastO.v);
+        if (certain === 1)
+          for (oo = 0; oo < opts.length; oo++)
+            if (opts[oo] !== certO) remove(opts[oo].c, who, 1 << opts[oo].v);
+      };
+
+      /* Exclusivity also means the two option values cannot share a holder. */
+      var differentHolders = function (opts) {
+        if (opts.length !== 2) return;
+        var a = opts[0], b2 = opts[1];
+        if (a.c === b2.c) return;
+        if (popcount(hold[a.c][a.v]) === 1)
+          remove(b2.c, lowestBit(hold[a.c][a.v]), 1 << b2.v);
+        if (popcount(hold[b2.c][b2.v]) === 1)
+          remove(a.c, lowestBit(hold[b2.c][b2.v]), 1 << a.v);
+      };
+
+      // --- one value per character, one character per value ---
+      for (c = 0; c < k; c++) {
+        for (i = 0; i < n; i++) {
+          if (popcount(snap[c][i]) === 1)
+            for (var i2 = 0; i2 < n; i2++)
+              if (i2 !== i) remove(c, i2, snap[c][i]);
+        }
+        for (v = 0; v < n; v++) {
+          if (hold[c][v] === 0) return null;
+          if (popcount(hold[c][v]) === 1) keepOnly(c, lowestBit(hold[c][v]), 1 << v);
+        }
+      }
+
+      // --- clue rules ---
+      for (x = 0; x < cross.length; x++) {
+        q = cross[x];
+
+        if (q.t === 'link') {
+          var common = hold[q.c1][q.v1] & hold[q.c2][q.v2];
+          if (common === 0) return null;
+          restrictHolders(q.c1, q.v1, common);
+          restrictHolders(q.c2, q.v2, common);
+
+        } else if (q.t === 'nlink') {
+          if (popcount(hold[q.c1][q.v1]) === 1)
+            remove(q.c2, lowestBit(hold[q.c1][q.v1]), 1 << q.v2);
+          if (popcount(hold[q.c2][q.v2]) === 1)
+            remove(q.c1, lowestBit(hold[q.c2][q.v2]), 1 << q.v1);
+
+        } else if (q.t === 'orset') {
+          exclusive(q.opts, q.i);
+          differentHolders(q.opts);
+
+        } else {   // orlink
+          var union = 0;
+          for (o = 0; o < q.opts.length; o++) union |= hold[q.opts[o].c][q.opts[o].v];
+          var narrowed = hold[q.c1][q.v1] & union;
+          if (narrowed === 0) return null;
+          restrictHolders(q.c1, q.v1, narrowed);
+          if (popcount(hold[q.c1][q.v1]) === 1)
+            exclusive(q.opts, lowestBit(hold[q.c1][q.v1]));
+          differentHolders(q.opts);
+        }
+      }
+
+      if (dead) return null;
+
+      // apply the round in one go
+      var changed = false;
+      for (c = 0; c < k; c++)
+        for (i = 0; i < n; i++) {
+          var next = snap[c][i] & ~drop[c][i];
+          if (next !== mask[c][i]) { mask[c][i] = next; changed = true; }
+        }
+      if (!changed) break;
+
+      round++;
+      var found = recordNew(round);
+      if (found === null) return null;
+      rounds.push(found);
+    }
+
+    /* A round can narrow the possibilities without pinning anything down, so
+       raw round numbers include stretches where nothing is actually settled.
+       Number the stages by the rounds that DO settle a fact - the ordering is
+       unchanged, and every stage then names something the solver learns. */
+    var kept = [], renumber = {}, r2;
+    for (r2 = 0; r2 < rounds.length; r2++) {
+      if (!rounds[r2].length) continue;
+      kept.push(rounds[r2]);
+      renumber[r2 + 1] = kept.length;
+    }
+    for (c = 0; c < k; c++)
+      for (i = 0; i < n; i++)
+        if (stage[c][i]) stage[c][i] = renumber[stage[c][i]] || 0;
+    rounds = kept;
+
+    return {
+      stage: stage,
+      rounds: rounds,
+      last: rounds.length ? rounds[rounds.length - 1] : [],
+      stages: rounds.length,
+      resolved: settled,
+      complete: settled === n * k,
+      masks: mask
+    };
+  }
+
+  return { analyse: analyse };
+});
+
+/* ====================== SAVE / LOAD FORMAT ====================== */
+/* =====================================================================
+   Story Logic Puzzle Generator - save / load format
+
+   Writes a puzzle to plain text and reads it back exactly.  The file is meant
+   to be openable and readable: settings and labels are one per line, the clue
+   structure is a compact table, and a reference section at the end prints the
+   clues and the solution in plain English for anyone just wanting to read it.
+
+   Two details that matter for round-tripping:
+
+   * Labels are written after an "=" marker rather than bare, so a deliberately
+     BLANK label survives (a bare empty line would be indistinguishable from
+     spacing, and a label starting with "[" would look like a section header).
+   * Positions are stored as numbers, not labels.  Labels can legitimately be
+     repeated, so reloading by name could not always tell two cells apart.
+     Numbers are shown 1-based, since a person may well read this file.
+
+   FORMAT
+   ------
+     Characters: 5                     header keys
+     [Characters]                      one "= label" line per character
+     [Characteristic 1]                first "=" line is the title, then values
+     [Solution]                        one line per character: value per charac
+     [Clues]                           <clue no> <type> <positions...>
+     [Reference]                       ignored on load; for reading only
+
+   CLUE LINE TYPES  (c:v means characteristic c, value v; both 1-based)
+     n  not          <char> <c:v> [<c:v> ...]      "A is not / is neither ..."
+     n  either       <char> <c:v> <c:v>            "A is either ... or ..."
+     n  linked       <c:v> <c:v>                   "X is linked to Y"
+     n  notlinked    <c:v> <c:v> [<c:v> ...]       "X is not linked to Y nor..."
+     n  linkedeither <c:v> <c:v> <c:v>             "X is linked either to ..."
+   ===================================================================== */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.LogicStore = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var FORMAT = 1;
+  var TITLE = 'Story Logic Puzzle Generator - saved puzzle';
+
+  var TYPE_OUT = { negg: 'not', orset: 'either', link: 'linked',
+                   nlinkg: 'notlinked', orlink: 'linkedeither' };
+
+  /* ---------- writing ---------- */
+
+  function slot(c, v) { return (c + 1) + ':' + (v + 1); }
+
+  /*
+    state = {
+      n, k, density, charactersName, characters, characteristics,
+      gridTitle, solution (optional), clues (optional), stats (optional)
+    }
+    renderStatement(phrase) -> plain English, used only for the reference part
+  */
+  function write(state, renderStatement, extraLines) {
+    var L = [], i, c, v, g;
+
+    L.push(TITLE);
+    L.push('Format: ' + FORMAT);
+    L.push('');
+    L.push('Characters: ' + state.n);
+    L.push('Characteristics: ' + state.k);
+    L.push('Either-or density: ' + state.density);
+    L.push('Characters heading: ' + (state.charactersName || ''));
+    L.push('Grid title: ' + (state.gridTitle || ''));
+    L.push('');
+    L.push('# Each label sits after an "=" so that a deliberately blank one survives.');
+    L.push('[Characters]');
+    for (i = 0; i < state.n; i++) L.push('= ' + state.characters[i]);
+
+    for (c = 0; c < state.k; c++) {
+      L.push('');
+      L.push('[Characteristic ' + (c + 1) + ']');
+      L.push('= ' + state.characteristics[c].name);
+      for (v = 0; v < state.n; v++) L.push('= ' + state.characteristics[c].values[v]);
+    }
+
+    if (state.solution && state.clues) {
+      L.push('');
+      L.push('# One line per character: the value number it holds in each characteristic.');
+      L.push('[Solution]');
+      for (i = 0; i < state.n; i++) {
+        var row = [];
+        for (c = 0; c < state.k; c++) row.push(state.solution[c][i] + 1);
+        L.push((i + 1) + ': ' + row.join(' '));
+      }
+
+      L.push('');
+      L.push('# clue-number, kind, then positions as characteristic:value (both 1-based).');
+      L.push('[Clues]');
+      for (g = 0; g < state.clues.length; g++) {
+        for (i = 0; i < state.clues[g].length; i++) {
+          var p = state.clues[g][i], parts = [(g + 1), TYPE_OUT[p.t]];
+          if (p.t === 'negg') {
+            parts.push(p.i + 1);
+            for (v = 0; v < p.targets.length; v++) parts.push(slot(p.targets[v].c, p.targets[v].v));
+          } else if (p.t === 'orset') {
+            parts.push(p.i + 1);
+            for (v = 0; v < p.opts.length; v++) parts.push(slot(p.opts[v].c, p.opts[v].v));
+          } else if (p.t === 'link') {
+            parts.push(slot(p.c1, p.v1)); parts.push(slot(p.c2, p.v2));
+          } else if (p.t === 'nlinkg') {
+            parts.push(slot(p.c1, p.v1));
+            for (v = 0; v < p.targets.length; v++) parts.push(slot(p.targets[v].c, p.targets[v].v));
+          } else {
+            parts.push(slot(p.c1, p.v1));
+            for (v = 0; v < p.opts.length; v++) parts.push(slot(p.opts[v].c, p.opts[v].v));
+          }
+          L.push(parts.join(' '));
+        }
+      }
+
+      if (renderStatement) {
+        L.push('');
+        L.push('[Reference]');
+        L.push('# Everything below is for reading only and is ignored when loading.');
+        L.push('');
+        L.push('CLUES');
+        for (g = 0; g < state.clues.length; g++) {
+          var lines = [];
+          for (i = 0; i < state.clues[g].length; i++)
+            lines.push(renderStatement(state.clues[g][i]));
+          L.push((g + 1) + '. ' + lines.join(' '));
+        }
+        L.push('');
+        L.push('SOLUTION');
+        var head = [state.charactersName || 'Characters'];
+        for (c = 0; c < state.k; c++) head.push(state.characteristics[c].name);
+        var rows = [head];
+        for (i = 0; i < state.n; i++) {
+          var r = [state.characters[i] || ('' + (i + 1))];
+          for (c = 0; c < state.k; c++)
+            r.push(state.characteristics[c].values[state.solution[c][i]]);
+          rows.push(r);
+        }
+        var wid = [];
+        for (c = 0; c < head.length; c++) {
+          wid[c] = 0;
+          for (i = 0; i < rows.length; i++) wid[c] = Math.max(wid[c], String(rows[i][c]).length);
+        }
+        for (i = 0; i < rows.length; i++) {
+          var out = [];
+          for (c = 0; c < head.length; c++) {
+            var cell = String(rows[i][c]);
+            out.push(c === head.length - 1 ? cell : cell + spaces(wid[c] - cell.length));
+          }
+          L.push('  ' + out.join('  '));
+        }
+
+        if (extraLines && extraLines.length) {
+          L.push('');
+          for (i = 0; i < extraLines.length; i++) L.push(extraLines[i]);
+        }
+      }
+    }
+
+    L.push('');
+    return L.join('\n');
+  }
+
+  function spaces(count) {
+    var s = '';
+    for (var i = 0; i < count; i++) s += ' ';
+    return s;
+  }
+
+  /* ---------- reading ---------- */
+
+  function fail(msg) { return { ok: false, error: msg }; }
+
+  function read(text) {
+    if (typeof text !== 'string' || !text.length) return fail('The file is empty.');
+    var lines = text.replace(/\r/g, '').split('\n');
+    var head = {}, sections = {}, current = null, i, line;
+
+    for (i = 0; i < lines.length; i++) {
+      line = lines[i];
+      var trimmed = line.trim();
+      if (!trimmed || trimmed.charAt(0) === '#') continue;
+
+      var sec = trimmed.match(/^\[(.+)\]$/);
+      if (sec) {
+        current = sec[1];
+        sections[current] = [];
+        continue;
+      }
+      if (current === null) {
+        var kv = trimmed.match(/^([^:]+):\s?(.*)$/);
+        if (kv) head[kv[1].trim().toLowerCase()] = kv[2];
+        continue;
+      }
+      sections[current].push(line);
+    }
+
+    if (!/story logic puzzle/i.test(lines[0] || ''))
+      return fail('This does not look like a Story Logic Puzzle file.');
+
+    var n = parseInt(head['characters'], 10);
+    var k = parseInt(head['characteristics'], 10);
+    if (!(n >= 3 && n <= 6)) return fail('Characters must be between 3 and 6 (found "' + head['characters'] + '").');
+    if (!(k >= 3 && k <= 5)) return fail('Characteristics must be between 3 and 5 (found "' + head['characteristics'] + '").');
+
+    var density = parseInt(head['either-or density'], 10);
+    if ([0, 1, 2, 4, 6].indexOf(density) < 0) density = 1;
+
+    // labels
+    var chars = labelsFrom(sections['Characters']);
+    if (chars === null) return fail('The [Characters] section is malformed.');
+    if (chars.length !== n)
+      return fail('Expected ' + n + ' characters but the file lists ' + chars.length + '.');
+
+    var characteristics = [];
+    for (var c = 0; c < k; c++) {
+      var body = sections['Characteristic ' + (c + 1)];
+      if (!body) return fail('Missing the [Characteristic ' + (c + 1) + '] section.');
+      var got = labelsFrom(body);
+      if (got === null) return fail('The [Characteristic ' + (c + 1) + '] section is malformed.');
+      if (got.length !== n + 1)
+        return fail('Characteristic ' + (c + 1) + ' should have a title and ' + n +
+          ' values, but the file has ' + got.length + ' lines.');
+      characteristics.push({ name: got[0], values: got.slice(1) });
+    }
+
+    var state = {
+      n: n, k: k, density: density,
+      charactersName: head['characters heading'] || '',
+      gridTitle: head['grid title'] || '',
+      characters: chars, characteristics: characteristics,
+      solution: null, clues: null
+    };
+
+    // a labels-only file is perfectly valid
+    if (!sections['Solution'] && !sections['Clues']) return { ok: true, state: state };
+    if (!sections['Solution']) return fail('The file has clues but no [Solution] section.');
+    if (!sections['Clues']) return fail('The file has a solution but no [Clues] section.');
+
+    // solution: one line per character, k value numbers each
+    var sol = [];
+    for (c = 0; c < k; c++) sol.push(new Array(n));
+    var solLines = sections['Solution'].filter(nonEmpty);
+    if (solLines.length !== n)
+      return fail('The [Solution] section should have ' + n + ' lines, not ' + solLines.length + '.');
+    for (i = 0; i < n; i++) {
+      var m = solLines[i].trim().match(/^(\d+)\s*:\s*(.+)$/);
+      if (!m) return fail('Solution line ' + (i + 1) + ' is malformed: "' + solLines[i].trim() + '"');
+      if (parseInt(m[1], 10) !== i + 1)
+        return fail('Solution lines must be numbered 1 to ' + n + ' in order.');
+      var nums = m[2].trim().split(/\s+/).map(function (x) { return parseInt(x, 10); });
+      if (nums.length !== k) return fail('Solution line ' + (i + 1) + ' needs ' + k + ' numbers.');
+      for (c = 0; c < k; c++) {
+        if (!(nums[c] >= 1 && nums[c] <= n))
+          return fail('Solution line ' + (i + 1) + ' has a value outside 1 to ' + n + '.');
+        sol[c][i] = nums[c] - 1;
+      }
+    }
+    // each characteristic must assign every value exactly once
+    for (c = 0; c < k; c++) {
+      var seen = {};
+      for (i = 0; i < n; i++) {
+        if (seen[sol[c][i]])
+          return fail('In the solution, characteristic ' + (c + 1) +
+            ' gives value ' + (sol[c][i] + 1) + ' to more than one character.');
+        seen[sol[c][i]] = 1;
+      }
+    }
+
+    // clues
+    var groups = {}, maxClue = 0;
+    var clueLines = sections['Clues'].filter(nonEmpty);
+    if (!clueLines.length) return fail('The [Clues] section is empty.');
+
+    for (i = 0; i < clueLines.length; i++) {
+      var parsed = parseClueLine(clueLines[i].trim(), n, k);
+      if (parsed.error) return fail('Clue line ' + (i + 1) + ': ' + parsed.error);
+      if (!groups[parsed.clue]) groups[parsed.clue] = [];
+      groups[parsed.clue].push(parsed.phrase);
+      maxClue = Math.max(maxClue, parsed.clue);
+    }
+    var clues = [];
+    for (i = 1; i <= maxClue; i++) if (groups[i]) clues.push(groups[i]);
+    if (!clues.length) return fail('No clues could be read from the file.');
+
+    state.solution = sol;
+    state.clues = clues;
+    return { ok: true, state: state };
+  }
+
+  function nonEmpty(s) { return s.trim().length > 0; }
+
+  function labelsFrom(body) {
+    if (!body) return null;
+    var out = [];
+    for (var i = 0; i < body.length; i++) {
+      var line = body[i];
+      if (!line.trim().length) continue;
+      if (line.trim().charAt(0) !== '=') return null;
+      var rest = line.replace(/^\s*=/, '');
+      out.push(rest.charAt(0) === ' ' ? rest.slice(1) : rest);
+    }
+    return out;
+  }
+
+  function parseSlot(tok, n, k) {
+    var m = String(tok).match(/^(\d+):(\d+)$/);
+    if (!m) return null;
+    var c = parseInt(m[1], 10) - 1, v = parseInt(m[2], 10) - 1;
+    if (!(c >= 0 && c < k) || !(v >= 0 && v < n)) return null;
+    return { c: c, v: v };
+  }
+
+  function parseClueLine(line, n, k) {
+    var tok = line.split(/\s+/);
+    if (tok.length < 3) return { error: 'not enough entries.' };
+    var clue = parseInt(tok[0], 10);
+    if (!(clue >= 1 && clue <= 99)) return { error: 'clue number "' + tok[0] + '" is not valid.' };
+    var kind = tok[1], rest = tok.slice(2), s, i, slots = [];
+
+    var readSlots = function (from, least, most) {
+      slots = [];
+      for (i = from; i < rest.length; i++) {
+        s = parseSlot(rest[i], n, k);
+        if (!s) return 'position "' + rest[i] + '" is not valid.';
+        slots.push(s);
+      }
+      if (slots.length < least) return 'expected at least ' + least + ' positions.';
+      if (most && slots.length > most) return 'expected at most ' + most + ' positions.';
+      return null;
+    };
+
+    if (kind === 'not' || kind === 'either') {
+      var who = parseInt(rest[0], 10) - 1;
+      if (!(who >= 0 && who < n)) return { error: 'character "' + rest[0] + '" is not valid.' };
+      var err = readSlots(1, kind === 'either' ? 2 : 1, kind === 'either' ? 2 : 0);
+      if (err) return { error: err };
+      if (kind === 'either')
+        return { clue: clue, phrase: { t: 'orset', i: who, opts: slots } };
+      return { clue: clue, phrase: { t: 'negg', i: who, targets: slots, facts: slots.length } };
+    }
+
+    if (kind === 'linked') {
+      var e2 = readSlots(0, 2, 2);
+      if (e2) return { error: e2 };
+      return { clue: clue, phrase: { t: 'link', c1: slots[0].c, v1: slots[0].v, c2: slots[1].c, v2: slots[1].v } };
+    }
+
+    if (kind === 'notlinked') {
+      var e3 = readSlots(0, 2, 0);
+      if (e3) return { error: e3 };
+      return { clue: clue, phrase: { t: 'nlinkg', c1: slots[0].c, v1: slots[0].v,
+                                     targets: slots.slice(1), facts: slots.length - 1 } };
+    }
+
+    if (kind === 'linkedeither') {
+      var e4 = readSlots(0, 3, 3);
+      if (e4) return { error: e4 };
+      return { clue: clue, phrase: { t: 'orlink', c1: slots[0].c, v1: slots[0].v, opts: slots.slice(1) } };
+    }
+
+    return { error: 'unknown clue kind "' + kind + '".' };
+  }
+
+  /* Atomic constraints behind the phrases, so the caller can re-verify a
+     loaded file against the solver rather than trusting it. */
+  function factsFromClues(clues) {
+    var out = [], g, i, t;
+    for (g = 0; g < clues.length; g++) {
+      for (i = 0; i < clues[g].length; i++) {
+        var p = clues[g][i];
+        if (p.t === 'negg') {
+          for (t = 0; t < p.targets.length; t++)
+            out.push({ t: 'neg', c: p.targets[t].c, i: p.i, v: p.targets[t].v });
+        } else if (p.t === 'nlinkg') {
+          for (t = 0; t < p.targets.length; t++)
+            out.push({ t: 'nlink', c1: p.c1, v1: p.v1, c2: p.targets[t].c, v2: p.targets[t].v });
+        } else out.push(p);
+      }
+    }
+    return out;
+  }
+
+  return { FORMAT: FORMAT, write: write, read: read, factsFromClues: factsFromClues };
+});
+
+/* ====================== SOLVING-GRID RENDERER ====================== */
+/* =====================================================================
+   Story Logic Puzzle Generator - solving-grid renderer
+
+   Builds the classic magazine "staircase" logic grid as an abstract list of
+   drawing primitives, then emits it either as SVG (vector, for print) or onto
+   a canvas (for a high-resolution PNG).  One geometry routine, two backends,
+   so the PNG cannot drift from the SVG.
+
+   LAYOUT
+   ------
+   Column groups run left to right: characteristic 1 .. characteristic k.
+   Row bands run top to bottom:
+       band 0 : the characters, crossed against every characteristic
+       band 1 : characteristic k,   crossed against characteristics 1..k-1
+       band 2 : characteristic k-1, crossed against characteristics 1..k-2
+       ...
+       band k-1: characteristic 2,  crossed against characteristic 1 only
+   That gives every pairing exactly once: k + k(k-1)/2 blocks, and the bands
+   narrow as they descend, which is the familiar staircase.
+
+   The grid is always square: k*n cells across and k*n cells down.
+
+   PRIMITIVES
+   ----------
+   {p:'line', x1,y1,x2,y2, w}
+   {p:'text', x,y, s, size, bold, anchor:'start'|'middle'|'end',
+              mid:true|false, rot:0|-90}
+   ===================================================================== */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.LogicGrid = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var CELL = 28;          // one answer box, in model units
+  var THIN = 1;           // between cells
+  var THICK = 2.6;        // between blocks
+  var PAD = 7;            // breathing space around label text
+  var STRIP = 19;         // width/height of the rotated category-name strips
+  var F_VAL = 11.5;       // value labels
+  var F_CAT = 12.5;       // characteristic names
+  var F_TITLE = 17;       // optional puzzle title
+  var MAXLABEL = 5.2 * CELL;   // labels longer than this are trimmed
+  var FONT = "Helvetica, Arial, 'Liberation Sans', sans-serif";
+
+  function fit(text, size, bold, measure) {
+    var t = String(text == null ? '' : text);
+    if (measure(t, size, bold) <= MAXLABEL) return t;
+    while (t.length > 1 && measure(t + '\u2026', size, bold) > MAXLABEL)
+      t = t.slice(0, -1);
+    return t + '\u2026';
+  }
+
+  /*
+    spec = {
+      n, k,
+      characters: [..],
+      characteristics: [{name, values:[..]}],
+      title: '',            optional heading above the grid
+      rowHeading: ''        optional name for the character column
+    }
+    measure(text, size, bold) -> width in model units
+  */
+  function buildModel(spec, measure) {
+    var n = spec.n, k = spec.k, i, j, g, c;
+    var prims = [];
+    var title = (spec.title || '').trim();
+    var rowHeading = (spec.rowHeading || '').trim();
+
+    /* --- which characteristic sits in each row band, and how far it reaches --- */
+    var bands = [{ name: rowHeading, values: spec.characters.slice(0, n), groups: k }];
+    for (j = 1; j < k; j++) {
+      c = k - j;                                  // characteristic index (0-based)
+      bands.push({
+        name: spec.characteristics[c].name,
+        values: spec.characteristics[c].values.slice(0, n),
+        groups: c                                 // spans column groups 0..c-1
+      });
+    }
+
+    /* --- gutters sized to the longest label that has to fit in them --- */
+    var rowLabelW = 0, colLabelH = 0, anyBandName = false;
+    for (j = 0; j < bands.length; j++) {
+      if (bands[j].name) anyBandName = true;
+      for (i = 0; i < bands[j].values.length; i++)
+        rowLabelW = Math.max(rowLabelW,
+          measure(fit(bands[j].values[i], F_VAL, false, measure), F_VAL, false));
+    }
+    for (c = 0; c < k; c++)
+      for (i = 0; i < n; i++)
+        colLabelH = Math.max(colLabelH,
+          measure(fit(spec.characteristics[c].values[i], F_VAL, false, measure), F_VAL, false));
+
+    /* Gutters are rounded to whole units so every rule lands on an integer
+       coordinate - fractional offsets are what make printed grids look soft. */
+    var leftStrip = anyBandName ? STRIP : 0;
+    var gridX = Math.ceil(leftStrip + rowLabelW + 2 * PAD);
+    var titleH = title ? F_TITLE + 12 : 0;
+    var gridY = Math.ceil(titleH + STRIP + colLabelH + 2 * PAD);  // strip = characteristic names
+    var span = k * n * CELL;
+    var width = gridX + span;
+    var height = gridY + span;
+
+    var colX = function (group, idx) { return gridX + (group * n + idx) * CELL; };
+    var rowY = function (band, idx) { return gridY + (band * n + idx) * CELL; };
+
+    /* --- optional title --- */
+    if (title)
+      prims.push({ p: 'text', x: gridX, y: titleH - 10, s: title, size: F_TITLE, bold: true, anchor: 'start' });
+
+    /* --- characteristic names across the top, rotated value labels beneath --- */
+    for (c = 0; c < k; c++) {
+      prims.push({
+        p: 'text', x: colX(c, 0) + n * CELL / 2, y: titleH + STRIP - 6,
+        s: fit(spec.characteristics[c].name, F_CAT, true, measure),
+        size: F_CAT, bold: true, anchor: 'middle'
+      });
+      for (i = 0; i < n; i++)
+        prims.push({
+          p: 'text', x: colX(c, i) + CELL / 2, y: gridY - PAD,
+          s: fit(spec.characteristics[c].values[i], F_VAL, false, measure),
+          size: F_VAL, bold: false, anchor: 'start', mid: true, rot: -90
+        });
+    }
+
+    /* --- band names down the left (rotated), value labels beside each row --- */
+    for (j = 0; j < bands.length; j++) {
+      var b = bands[j];
+      if (b.name)
+        prims.push({
+          p: 'text', x: leftStrip - 6, y: rowY(j, 0) + n * CELL / 2,
+          s: fit(b.name, F_CAT, true, measure),
+          size: F_CAT, bold: true, anchor: 'middle', mid: true, rot: -90
+        });
+      for (i = 0; i < n; i++)
+        prims.push({
+          p: 'text', x: gridX - PAD, y: rowY(j, i) + CELL / 2,
+          s: fit(b.values[i], F_VAL, false, measure),
+          size: F_VAL, bold: false, anchor: 'end', mid: true
+        });
+    }
+
+    /* --- the blocks themselves --- */
+    var blocks = [];
+    for (j = 0; j < bands.length; j++) {
+      for (g = 0; g < bands[j].groups; g++) {
+        var x0 = colX(g, 0), y0 = rowY(j, 0);
+        blocks.push({ band: j, group: g, x: x0, y: y0, size: n * CELL });
+
+        for (i = 1; i < n; i++) {                 // light interior rules
+          prims.push({ p: 'line', x1: x0 + i * CELL, y1: y0, x2: x0 + i * CELL, y2: y0 + n * CELL, w: THIN });
+          prims.push({ p: 'line', x1: x0, y1: y0 + i * CELL, x2: x0 + n * CELL, y2: y0 + i * CELL, w: THIN });
+        }
+        // heavy block border
+        prims.push({ p: 'line', x1: x0, y1: y0, x2: x0 + n * CELL, y2: y0, w: THICK });
+        prims.push({ p: 'line', x1: x0, y1: y0 + n * CELL, x2: x0 + n * CELL, y2: y0 + n * CELL, w: THICK });
+        prims.push({ p: 'line', x1: x0, y1: y0, x2: x0, y2: y0 + n * CELL, w: THICK });
+        prims.push({ p: 'line', x1: x0 + n * CELL, y1: y0, x2: x0 + n * CELL, y2: y0 + n * CELL, w: THICK });
+      }
+    }
+
+    return {
+      width: Math.ceil(width), height: Math.ceil(height),
+      prims: prims, blocks: blocks, cell: CELL, font: FONT,
+      gridX: gridX, gridY: gridY, bands: bands.length, groups: k
+    };
+  }
+
+  /* ---------- SVG backend ---------- */
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function toSVG(model) {
+    var out = [];
+    out.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' +
+      model.width + ' ' + model.height + '" width="' + model.width +
+      '" height="' + model.height + '" font-family="' + esc(model.font) + '">');
+    out.push('<rect width="100%" height="100%" fill="#ffffff"/>');
+    out.push('<g stroke="#000000" stroke-linecap="square" shape-rendering="crispEdges">');
+    var i, p;
+    for (i = 0; i < model.prims.length; i++) {
+      p = model.prims[i];
+      if (p.p !== 'line') continue;
+      out.push('<line x1="' + p.x1 + '" y1="' + p.y1 + '" x2="' + p.x2 +
+        '" y2="' + p.y2 + '" stroke-width="' + p.w + '"/>');
+    }
+    out.push('</g><g fill="#000000">');
+    for (i = 0; i < model.prims.length; i++) {
+      p = model.prims[i];
+      if (p.p !== 'text' || !p.s) continue;
+      var attrs = 'font-size="' + p.size + '"' +
+        (p.bold ? ' font-weight="bold"' : '') +
+        ' text-anchor="' + (p.anchor || 'start') + '"' +
+        (p.mid ? ' dy="0.35em"' : '');
+      if (p.rot)
+        out.push('<text transform="translate(' + p.x + ',' + p.y + ') rotate(' +
+          p.rot + ')" ' + attrs + '>' + esc(p.s) + '</text>');
+      else
+        out.push('<text x="' + p.x + '" y="' + p.y + '" ' + attrs + '>' + esc(p.s) + '</text>');
+    }
+    out.push('</g></svg>');
+    return out.join('\n');
+  }
+
+  /* ---------- canvas backend (for a high-resolution PNG) ---------- */
+
+  function drawCanvas(model, ctx, scale) {
+    scale = scale || 1;
+    ctx.save();
+    ctx.scale(scale, scale);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, model.width, model.height);
+    ctx.strokeStyle = '#000000';
+    ctx.lineCap = 'square';
+
+    var i, p;
+    for (i = 0; i < model.prims.length; i++) {
+      p = model.prims[i];
+      if (p.p !== 'line') continue;
+      ctx.lineWidth = p.w;
+      ctx.beginPath();
+      /* No half-pixel nudge here.  It is a scale-1 trick, and this context is
+         scaled up for high-resolution output, so nudging by half a MODEL unit
+         would shift every rule by several device pixels and pull the PNG out
+         of register with the SVG. */
+      ctx.moveTo(p.x1, p.y1);
+      ctx.lineTo(p.x2, p.y2);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#000000';
+    for (i = 0; i < model.prims.length; i++) {
+      p = model.prims[i];
+      if (p.p !== 'text' || !p.s) continue;
+      ctx.font = (p.bold ? 'bold ' : '') + p.size + 'px ' + model.font;
+      ctx.textAlign = p.anchor === 'middle' ? 'center' : (p.anchor === 'end' ? 'right' : 'left');
+      /* Match the SVG exactly: it centres text with dy="0.35em", which is not
+         the same as the canvas 'middle' baseline, so shift by hand instead. */
+      ctx.textBaseline = 'alphabetic';
+      var dy = p.mid ? 0.35 * p.size : 0;
+      if (p.rot) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot * Math.PI / 180);
+        ctx.fillText(p.s, 0, dy);
+        ctx.restore();
+      } else {
+        ctx.fillText(p.s, p.x, p.y + dy);
+      }
+    }
+    ctx.restore();
+  }
+
+  /* Browser text measurement, shared by both backends so the gutters match. */
+  function browserMeasurer() {
+    var cv = document.createElement('canvas');
+    var ctx = cv.getContext('2d');
+    return function (text, size, bold) {
+      ctx.font = (bold ? 'bold ' : '') + size + 'px ' + FONT;
+      return ctx.measureText(String(text || '')).width;
+    };
+  }
+
+  return {
+    CELL: CELL,
+    buildModel: buildModel,
+    toSVG: toSVG,
+    drawCanvas: drawCanvas,
+    browserMeasurer: browserMeasurer
+  };
+});
+
+/* ====================== APPLICATION ====================== */
+(function () {
+  'use strict';
+  var MAXC = 6, MAXK = 5;
+  var LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+  /* --- label model: kept at full size so nothing is lost when the
+         puzzle size shrinks and grows again --- */
+  var model = { charactersName: 'Characters', characters: [], characteristics: [] };
+  for (var i = 0; i < MAXC; i++) model.characters.push(LETTERS[i]);
+  for (var c = 0; c < MAXK; c++) {
+    var vals = [];
+    for (var v = 0; v < MAXC; v++) vals.push((c + 1) + String.fromCharCode(97 + v));
+    model.characteristics.push({ name: 'Characteristic ' + (c + 1), values: vals });
+  }
+
+  var puzzle = null, answerShown = false, busy = false;
+  var orderShown = false, lastOrder = null, walkShown = false;
+  var shownN = null, shownK = null;   // the size the label fields are currently drawn for
+
+  var $ = function (id) { return document.getElementById(id); };
+  var elChars = $('charFields'), elCharacs = $('characFields');
+  var charInputs = [], valueInputs = [];
+
+  function n() { return parseInt($('nChars').value, 10); }
+  function k() { return parseInt($('nCharacs').value, 10); }
+
+  /* --- effective labels: blanks fall back to the default so clues
+         never come out with a hole in them --- */
+  function labels() {
+    return labelsFor(puzzle ? puzzle.n : n(), puzzle ? puzzle.k : k());
+  }
+
+  function labelsFor(N, K) {
+    var chs = [], cs = [];
+    for (var i = 0; i < N; i++)
+      chs.push(model.characters[i].trim() || LETTERS[i]);
+    for (var c = 0; c < K; c++) {
+      var src = model.characteristics[c], vv = [];
+      for (var v = 0; v < N; v++)
+        vv.push(src.values[v].trim() || ((c + 1) + String.fromCharCode(97 + v)));
+      cs.push({ name: src.name.trim() || ('Characteristic ' + (c + 1)), values: vv });
+    }
+    return {
+      charactersName: model.charactersName.trim() || 'Characters',
+      characters: chs, characteristics: cs
+    };
+  }
+
+  /* ---------- solving grid ---------- */
+
+  var gridMeasure = null, gridModel = null;
+
+  function buildGrid() {
+    if (!gridMeasure) gridMeasure = LogicGrid.browserMeasurer();
+    var N = n(), K = k(), L = labelsFor(N, K);
+    gridModel = LogicGrid.buildModel({
+      n: N, k: K,
+      characters: L.characters,
+      characteristics: L.characteristics,
+      title: $('gridTitle').value,
+      rowHeading: L.charactersName
+    }, gridMeasure);
+    return gridModel;
+  }
+
+  function refreshGrid() {
+    var m = buildGrid();
+    $('gridPreview').innerHTML = LogicGrid.toSVG(m);
+    var pairs = m.blocks.length;
+    $('gridNote').textContent = 'Blank grid for ' + n() + ' characters and ' + k() +
+      ' characteristics: ' + pairs + ' pairing block' + (pairs === 1 ? '' : 's') +
+      ', ' + (k() * n()) + ' \u00d7 ' + (k() * n()) + ' boxes. ' +
+      'SVG stays sharp at any size; PNG is high resolution for pasting into a document.';
+  }
+
+  function gridFileName(ext) {
+    var t = ($('gridTitle').value || '').trim().toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    return (t || 'logic-grid') + '.' + ext;
+  }
+
+  function saveBlob(blob, filename) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+
+  function flash(btn, word) {
+    var old = btn.textContent;
+    btn.textContent = word;
+    setTimeout(function () { btn.textContent = old; }, 1500);
+  }
+
+  /* --- render the label fields for the current size --- */
+  function renderLabelFields() {
+    var N = n(), K = k();
+    shownN = N; shownK = K;
+
+    var ct = textField('Characters — group title', model.charactersName, 'Characters',
+      function (val) {
+        model.charactersName = val;
+        refreshOutput();      // the answer table is headed with it
+        refreshGrid();        // and so is the grid's character column
+      });
+    ct.className = 'title-field';
+    $('charTitle').innerHTML = '';
+    $('charTitle').appendChild(ct);
+
+    elChars.innerHTML = '';
+    for (var i = 0; i < N; i++) elChars.appendChild(charField(i));
+
+    elCharacs.innerHTML = '';
+    for (var c = 0; c < K; c++) elCharacs.appendChild(characBlock(c, N));
+    checkDuplicates();
+    updateSizeNote();
+    cacheLabelInputs();
+  }
+
+  function cacheLabelInputs() {
+    charInputs = Array.prototype.slice.call(elChars.querySelectorAll('input'));
+    valueInputs = [];
+    var cards = elCharacs.querySelectorAll('.charac');
+    for (var c = 0; c < cards.length; c++)
+      valueInputs.push(Array.prototype.slice.call(cards[c].querySelectorAll('.vals input')));
+  }
+
+  /* Push the model back into the label boxes without rebuilding them, so a
+     swap made in the solution table shows up on the left straight away. */
+  function syncLabelInputs() {
+    for (var i = 0; i < charInputs.length; i++)
+      charInputs[i].value = model.characters[i];
+    for (var c = 0; c < valueInputs.length; c++)
+      for (var v = 0; v < valueInputs[c].length; v++)
+        valueInputs[c][v].value = model.characteristics[c].values[v];
+  }
+
+  /* The note is derived from whether the selectors still match the fields on
+     screen, rather than being set when a selector moves.  So it clears itself
+     once the button has been pressed, and also if the selector is simply put
+     back to where it was. */
+  function updateSizeNote() {
+    var el = $('sizeNote'), pending = (shownN !== n() || shownK !== k());
+    if (pending) {
+      el.className = 'note pending';
+      el.textContent = 'Press “Update label fields” to switch to ' + n() +
+        ' characters and ' + k() + ' characteristics.';
+    } else {
+      el.className = 'note';
+      el.textContent = shownN + ' characters, ' + shownK +
+        ' characteristics, ' + shownN + ' values in each.';
+    }
+  }
+
+  function textField(labelText, value, placeholder, onInput) {
+    var wrap = document.createElement('div');
+    var lab = document.createElement('label');
+    lab.textContent = labelText;
+    var inp = document.createElement('input');
+    inp.type = 'text'; inp.value = value; inp.placeholder = placeholder;
+    lab.htmlFor = inp.id = 'f_' + Math.random().toString(36).slice(2, 9);
+    inp.addEventListener('input', function () { onInput(inp.value); });
+    wrap.appendChild(lab); wrap.appendChild(inp);
+    return wrap;
+  }
+
+  function charField(i) {
+    return textField('Character ' + (i + 1), model.characters[i], LETTERS[i],
+      function (val) {
+        model.characters[i] = val;
+        checkDuplicates(); refreshOutput(); refreshGrid();
+      });
+  }
+
+  function characBlock(c, N) {
+    var box = document.createElement('div');
+    box.className = 'charac';
+
+    var t = textField('Characteristic ' + (c + 1) + ' — title',
+      model.characteristics[c].name, 'Characteristic ' + (c + 1),
+      function (val) {
+        model.characteristics[c].name = val;
+        checkDuplicates(); refreshOutput(); refreshGrid();
+      });
+    t.className = 'title-field';
+    box.appendChild(t);
+
+    var vals = document.createElement('div');
+    vals.className = 'vals';
+    for (var v = 0; v < N; v++) vals.appendChild(valueField(c, v));
+    box.appendChild(vals);
+    return box;
+  }
+
+  function valueField(c, v) {
+    var dflt = (c + 1) + String.fromCharCode(97 + v);
+    return textField('Value ' + (v + 1), model.characteristics[c].values[v], dflt,
+      function (val) {
+        model.characteristics[c].values[v] = val;
+        checkDuplicates(); refreshOutput(); refreshGrid();
+      });
+  }
+
+  /* --- gentle warning: repeated labels make clues ambiguous, but the
+         author is allowed to carry on --- */
+  /*
+    Any label used twice makes a clue impossible to read reliably: a clue naming
+    "Dave" cannot be matched to a row if two rows say Dave, and a value used in
+    two characteristics cannot be matched to a column.  That is the one way a
+    correctly generated clue can still look wrong to the reader - including an
+    exclusive "either" that appears to have both options true - so it is called
+    out prominently rather than tucked away.
+  */
+  function checkDuplicates() {
+    var L = labels(), problems = [], i, c;
+
+    var repeats = function (arr) {
+      var seen = {}, bad = [];
+      arr.forEach(function (t) {
+        var key = String(t).toLowerCase();
+        if (seen[key]) { if (bad.indexOf(t) < 0) bad.push(t); } else seen[key] = 1;
+      });
+      return bad;
+    };
+
+    var d = repeats(L.characters);
+    if (d.length)
+      problems.push('two characters are both called ' + d.join(', '));
+
+    L.characteristics.forEach(function (cs) {
+      var dd = repeats(cs.values);
+      if (dd.length) problems.push(cs.name + ' uses ' + dd.join(', ') + ' twice');
+    });
+
+    // the same label in two different characteristics
+    var where = {};
+    for (c = 0; c < L.characteristics.length; c++) {
+      for (i = 0; i < L.characteristics[c].values.length; i++) {
+        var key = L.characteristics[c].values[i].toLowerCase();
+        if (where[key] === undefined) where[key] = c;
+        else if (where[key] !== c && where[key] !== -1) {
+          problems.push(L.characteristics[c].values[i] + ' appears in both ' +
+            L.characteristics[where[key]].name + ' and ' + L.characteristics[c].name);
+          where[key] = -1;
+        }
+      }
+    }
+
+    $('labelWarn').textContent = problems.length
+      ? 'Heads up — ' + problems.join('; ') + '.'
+      : '';
+
+    var warn = $('clueWarn');
+    if (problems.length) {
+      warn.textContent = 'These clues cannot be read reliably: ' + problems.join('; ') +
+        '. A clue names a label, so a repeated label can be matched to the wrong ' +
+        'row or column — which can make a correct clue look false. Give every ' +
+        'character and value a distinct label.';
+      warn.classList.remove('hidden');
+    } else {
+      warn.textContent = '';
+      warn.classList.add('hidden');
+    }
+  }
+
+  /* --- generation --- */
+  function generate() {
+    if (busy) return;
+    busy = true;
+    var N = n(), K = k(), maxOrs = parseInt($('orDensity').value, 10);
+    $('btnGenerate').disabled = true;
+    $('clueArea').innerHTML = '<p class="empty working">Working out a clue set with exactly one solution…</p>';
+    $('stats').innerHTML = ''; $('uniqueArea').innerHTML = '';
+    $('clueLegend').classList.add('hidden');
+    hideAnswer();
+    $('btnAnswer').disabled = true; $('btnCopy').disabled = true;
+    $('btnOrder').disabled = true; $('btnWalk').disabled = true;
+
+    // let the page repaint before the search starts
+    setTimeout(function () {
+      var result = null;
+      try {
+        var nor = parseInt($('norStyle').value, 10), help = parseInt($('helpLevel').value, 10);
+        result = LogicCore.generate({
+          characters: N, characteristics: K, maxOrs: maxOrs,
+          maxNor: nor === 2 ? 3 : 2, mergeProb: nor === 0 ? 0 : (nor === 1 ? 0.35 : 1),
+          extras: help
+        });
+      } catch (e) { result = null; }
+
+      busy = false;
+      $('btnGenerate').disabled = false;
+
+      if (!result) {
+        puzzle = null;
+        $('clueArea').innerHTML = '<p class="empty">That size did not settle on a single solution. Press “Generate puzzle” to try again.</p>';
+        return;
+      }
+      puzzle = result;
+      $('btnAnswer').disabled = false; $('btnCopy').disabled = false;
+      $('btnOrder').disabled = false; $('btnWalk').disabled = false;
+      $('btnSave').disabled = false;
+      refreshOutput();
+    }, 20);
+  }
+
+  /* --- output rendering (label edits re-render without regenerating) --- */
+  function refreshOutput() {
+    if (!puzzle) return;
+    var L = labels(), s = puzzle.stats;
+
+    $('stats').innerHTML =
+      pill('pos', s.positive, 'positive link' + plural(s.positive)) +
+      pill('nlk', s.negLink, 'negative link' + plural(s.negLink)) +
+      pill('elk', s.eitherLink, 'either-link' + plural(s.eitherLink)) +
+      pill('neg', s.negative, 'negative statement' + plural(s.negative)) +
+      pill('eit', s.either, 'either/or statement' + plural(s.either)) +
+      pill('cl', s.clues, 'numbered clue' + plural(s.clues));
+
+    var ol = document.createElement('ol');
+    ol.className = 'clues';
+    puzzle.clues.forEach(function (group) {
+      var li = document.createElement('li');
+      group.forEach(function (q) {
+        var sp = document.createElement('span');
+        sp.className = 'stmt ' + LogicCore.phraseClass(q);
+        sp.textContent = LogicCore.statementText(q, L);
+        li.appendChild(sp);
+      });
+      ol.appendChild(li);
+    });
+    $('clueArea').innerHTML = '';
+    $('clueArea').appendChild(ol);
+    $('clueLegend').classList.remove('hidden');
+
+    var facts = (s.facts !== s.phrases)
+      ? ' (' + s.facts + ' separate facts, since a “nor” statement carries several)' : '';
+    var span = s.spanning
+      ? ' ' + s.spanning + ' of them range across more than one characteristic.' : '';
+    var gsr = LogicCore.gridSolve(puzzle.n, puzzle.k, puzzle.constraints);
+    var how = gsr.solved
+      ? 'it can be finished on an ordinary solving grid using only crossing off, row/column ' +
+        'elimination and “if A goes with B and B with C, then A goes with C” (about ' +
+        gsr.rounds + ' rounds of that) — no guessing.'
+      : 'it can be reached by step-by-step deduction, but an ordinary grid alone may not finish it.';
+    $('uniqueArea').innerHTML = '<p class="unique">Checked: these ' + s.phrases +
+      ' statements' + facts + ' have exactly one solution, and ' + how + span + '</p>';
+
+    renderAnswer(L);
+    renderOrder(L);
+    if (walkShown) renderWalk(L);
+  }
+
+  function plural(x) { return x === 1 ? '' : 's'; }
+
+  function pill(cls, num, word) {
+    return '<span class="stat ' + cls + '"><b>' + num + '</b> ' + word + '</span>';
+  }
+
+  /*
+    The solution table is editable, so a generated puzzle can be bent to fit a
+    scenario the author already has in mind.
+
+    Changing a box does NOT rewrite the underlying assignment - that would
+    falsify every clue derived from it.  Instead it SWAPS THE TWO LABELS
+    involved.  Values inside a characteristic are interchangeable symbols, so
+    the swap changes only what the puzzle reads as: the constraints still hold
+    over the same indices, the answer is still unique, and it is still
+    reachable by deduction.  The clues simply re-render with the new wording.
+  */
+  function renderAnswer(L) {
+    var area = $('answerArea');
+    area.innerHTML = '';
+
+    var hint = document.createElement('p');
+    hint.className = 'solnote';
+    hint.textContent = 'Pick a different entry in any box to swap it with the row ' +
+      'that currently holds it. The clues rewrite themselves to match, and the ' +
+      'puzzle stays uniquely solvable. To rename anything, use the label fields.';
+    area.appendChild(hint);
+
+    var table = document.createElement('table');
+    table.className = 'answer';
+
+    var thead = document.createElement('thead');
+    var hr = document.createElement('tr');
+    hr.appendChild(th(L.charactersName));
+    L.characteristics.forEach(function (cs) { hr.appendChild(th(cs.name)); });
+    thead.appendChild(hr);
+    table.appendChild(thead);
+
+    var tbody = document.createElement('tbody');
+    for (var i = 0; i < puzzle.n; i++) {
+      var tr = document.createElement('tr');
+
+      // row header: choosing another character swaps the two characters' rows
+      var rh = document.createElement('th');
+      rh.appendChild(picker(L.characters, i, (function (row) {
+        return function (target) { swapCharacters(row, target); };
+      })(i)));
+      tr.appendChild(rh);
+
+      for (var c = 0; c < puzzle.k; c++) {
+        var td = document.createElement('td');
+        td.appendChild(picker(
+          L.characteristics[c].values,
+          puzzle.solution[c][i],
+          (function (ch, from) {
+            return function (to) { swapValues(ch, from, to); };
+          })(c, puzzle.solution[c][i])
+        ));
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    area.appendChild(table);
+  }
+
+  /*
+    Which facts can only be worked out at the very end?  A puzzle's title often
+    points at whatever the solver learns last, and this says what that is
+    without anyone having to solve it.  Stage numbers are the EARLIEST point a
+    fact could be known, so a fact in the final stage genuinely cannot be
+    reached sooner - everything else has to come first.
+  */
+  function renderOrder(L) {
+    var area = $('orderArea');
+    if (!puzzle) { area.innerHTML = ''; return; }
+
+    var a = LogicOrder.analyse(puzzle.n, puzzle.k, puzzle.constraints);
+    if (!a || !a.complete) {
+      area.innerHTML = '<p class="empty">No deduction order could be worked out for this puzzle.</p>';
+      return;
+    }
+    lastOrder = a;
+
+    var describe = function (f) {
+      return L.characters[f.i] + ' — ' + L.characteristics[f.c].name + ': ' +
+        L.characteristics[f.c].values[f.v];
+    };
+
+    var head = document.createElement('p');
+    head.className = 'climax';
+    if (a.last.length === 1) {
+      head.innerHTML = 'The last fact that can be worked out is <b>' +
+        esc(describe(a.last[0])) + '</b>. Everything else can be settled before it, ' +
+        'so this is the natural thing for a title to point at.';
+    } else {
+      var bits = [];
+      for (var q = 0; q < a.last.length; q++) bits.push(esc(describe(a.last[q])));
+      head.innerHTML = 'These ' + a.last.length + ' facts can only be settled last, ' +
+        'together: <b>' + bits.join('</b>; <b>') + '</b>. Any of them could be the ' +
+        'one a title points at.';
+    }
+
+    var note = document.createElement('p');
+    note.className = 'solnote';
+    note.textContent = 'Solved in ' + a.stages + ' stages, with ' + a.rounds[0].length +
+      ' fact' + (a.rounds[0].length === 1 ? '' : 's') + ' falling straight out of the clues. ' +
+      'Each box shows the earliest stage that fact could be known, so a solver ' +
+      'may take a different route but cannot get there sooner.';
+
+    var table = document.createElement('table');
+    table.className = 'stages';
+    var thead = document.createElement('thead'), hr = document.createElement('tr');
+    hr.appendChild(th(L.charactersName));
+    L.characteristics.forEach(function (cs) { hr.appendChild(th(cs.name)); });
+    thead.appendChild(hr); table.appendChild(thead);
+
+    var tbody = document.createElement('tbody');
+    for (var i = 0; i < puzzle.n; i++) {
+      var tr = document.createElement('tr');
+      tr.appendChild(th(L.characters[i]));
+      for (var c = 0; c < puzzle.k; c++) {
+        var td = document.createElement('td');
+        td.textContent = a.stage[c][i];
+        if (a.stage[c][i] === a.stages) td.className = 'final';
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+
+    area.innerHTML = '';
+    area.appendChild(head);
+    area.appendChild(note);
+    area.appendChild(table);
+  }
+
+  /* ---------- prose walkthrough ---------- */
+
+  /*
+    Turns the recorded reasoning into sentences in the style of a published
+    solution.  Every step names the clues and earlier steps it rests on, so the
+    reader can follow it without trusting the app.
+  */
+  function walkText(L) {
+    if (!puzzle) return null;
+    var w = LogicWalk.walkthrough(puzzle.n, puzzle.k, puzzle.clues);
+    if (!w.complete) return null;
+
+    var who = function (i) { return L.characters[i]; };
+    var val = function (c, v) { return L.characteristics[c].values[v]; };
+    var col = function (c) { return L.characteristics[c].name; };
+
+    // strip the full stop so a citation can be tucked in before it
+    var clueSentence = function (phrase, clue) {
+      var s = LogicCore.statementText(phrase, L).replace(/\.$/, '');
+      return s + ' (Clue ' + clue + ')';
+    };
+
+    var because = function (why) {
+      if (!why) return '';
+      if (why.t === 'taken') return 'taken by ' + who(why.by);
+      if (why.t === 'self') return 'already ' + val(whySelfC(why), why.v) + ', Step ' + why.step;
+      var out = 'Clue ' + why.clue;
+      if (why.support)
+        out += ', with ' + who(why.support.i) + ' on ' + val(why.support.c, why.support.v);
+      else if (why.supportNot)
+        out += ', since ' + who(why.supportNot.i) + ' is not ' + val(why.supportNot.c, why.supportNot.v);
+      return out;
+    };
+    // a 'self' reason always concerns the characteristic being listed
+    var selfC = 0;
+    function whySelfC() { return selfC; }
+
+    var joinList = function (bits) {
+      if (bits.length === 1) return bits[0];
+      return bits.slice(0, -1).join(', ') + ' or ' + bits[bits.length - 1];
+    };
+
+    var out = [];
+    for (var s = 0; s < w.steps.length; s++) {
+      var st = w.steps[s], sentences = [], p, j, bits;
+
+      for (j = 0; j < st.premises.length; j++) {
+        p = st.premises[j];
+
+        if (p.t === 'clue') {
+          // a clue quoted back word for word, tagged so it can be styled
+          sentences.push({ kind: 'quote', clue: p.clue,
+                           text: clueSentence(p.phrase, p.clue) + '.' });
+
+        } else if (p.t === 'is') {
+          sentences.push({ kind: 'fact',
+                           text: who(p.i) + ' is ' + val(p.c, p.v) + ' (Step ' + p.step + ').' });
+
+        } else if (p.t === 'isnot') {
+          selfC = p.c;
+          sentences.push({ kind: 'fact',
+                           text: who(p.i) + ' is not ' + val(p.c, p.v) + ' (' + because(p.why) + ').' });
+
+        } else if (p.t === 'ruledout') {
+          selfC = p.c;
+          bits = [];
+          for (var a = 0; a < p.items.length; a++)
+            bits.push(val(p.c, p.items[a].v) + ' (' + because(p.items[a].why) + ')');
+          sentences.push({ kind: 'list',
+                           text: who(p.i) + '\u2019s ' + col(p.c) + ' cannot be ' + joinList(bits) + '.' });
+
+        } else if (p.t === 'nobodyelse') {
+          selfC = p.c;
+          bits = [];
+          for (var b2 = 0; b2 < p.items.length; b2++)
+            bits.push(who(p.items[b2].i) + ' (' + because(p.items[b2].why) + ')');
+          sentences.push({ kind: 'list',
+                           text: val(p.c, p.v) + ' cannot belong to ' + joinList(bits) + '.' });
+        }
+      }
+
+      out.push({
+        premises: sentences,
+        conclusion: 'Therefore ' + who(st.concl.i) + ' is ' + val(st.concl.c, st.concl.v) + '.'
+      });
+    }
+    return out;
+  }
+
+  function renderWalk(L) {
+    var area = $('walkArea');
+    var steps = walkText(L);
+    if (!steps) {
+      area.innerHTML = '<p class="empty">No worked solution could be produced for this puzzle.</p>';
+      $('btnWalkCopy').classList.add('hidden');
+      return;
+    }
+    var ol = document.createElement('ol');
+    ol.className = 'walk';
+    steps.forEach(function (st) {
+      var li = document.createElement('li');
+      var why = document.createElement('span');
+      why.className = 'why';
+      st.premises.forEach(function (pr, pi) {
+        var sp = document.createElement('span');
+        sp.className = 'p' + pr.kind;
+        if (pr.clue) sp.setAttribute('data-clue', pr.clue);
+        sp.textContent = pr.text + ' ';
+        why.appendChild(sp);
+      });
+      var con = document.createElement('span');
+      con.className = 'conc';
+      con.textContent = st.conclusion;
+      li.appendChild(why); li.appendChild(con);
+      ol.appendChild(li);
+    });
+    area.innerHTML = '';
+    var note = document.createElement('p');
+    note.className = 'solnote';
+    note.textContent = steps.length + ' steps, one for each fact. Each names the clues and ' +
+      'earlier steps it rests on, and never leans on anything not already established.';
+    area.appendChild(note);
+    area.appendChild(ol);
+  }
+
+  function walkPlainText(L) {
+    var steps = walkText(L);
+    if (!steps) return '';
+    return steps.map(function (st, idx) {
+      var body = st.premises.map(function (pr) { return pr.text; }).join(' ');
+      return (idx + 1) + '. ' + body + ' ' + st.conclusion;
+    }).join('\n');
+  }
+
+  function th(text) {
+    var el = document.createElement('th');
+    el.textContent = text;
+    return el;
+  }
+
+  function picker(options, selectedIndex, onPick) {
+    var sel = document.createElement('select');
+    for (var o = 0; o < options.length; o++) {
+      var op = document.createElement('option');
+      op.value = String(o);
+      op.textContent = options[o];
+      if (o === selectedIndex) op.selected = true;
+      sel.appendChild(op);
+    }
+    sel.addEventListener('change', function () { onPick(parseInt(sel.value, 10)); });
+    return sel;
+  }
+
+  /* Swap two value labels within one characteristic. */
+  function swapValues(c, vA, vB) {
+    if (vA === vB) return;
+    var vals = model.characteristics[c].values;
+    var t = vals[vA]; vals[vA] = vals[vB]; vals[vB] = t;
+    afterSwap();
+  }
+
+  /* Swap two character labels, which exchanges those two rows wholesale. */
+  function swapCharacters(a, bIdx) {
+    if (a === bIdx) return;
+    var t = model.characters[a];
+    model.characters[a] = model.characters[bIdx];
+    model.characters[bIdx] = t;
+    afterSwap();
+  }
+
+  function afterSwap() {
+    syncLabelInputs();
+    checkDuplicates();
+    refreshOutput();   // clues and solution table re-read with the new labels
+    refreshGrid();     // and so does the solving grid
+  }
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function hideAnswer() {
+    answerShown = false;
+    $('answerArea').classList.add('hidden');
+    $('btnAnswer').textContent = 'Show answer';
+    orderShown = false;
+    $('orderArea').classList.add('hidden');
+    $('btnOrder').textContent = 'Show solve order';
+    walkShown = false;
+    $('walkArea').classList.add('hidden');
+    $('btnWalk').textContent = 'Show worked solution';
+    $('btnWalkCopy').classList.add('hidden');
+  }
+
+  function clueText() {
+    var L = labels(), out = [];
+    puzzle.clues.forEach(function (group, gi) {
+      var lines = group.map(function (q) { return LogicCore.statementText(q, L); });
+      out.push((gi + 1) + '. ' + lines.join(' '));
+    });
+    return out.join('\n');
+  }
+
+  /* --- wiring --- */
+  $('btnUpdate').addEventListener('click', function () {
+    renderLabelFields();
+    refreshGrid();
+    if (puzzle && (puzzle.n !== n() || puzzle.k !== k())) {
+      puzzle = null;
+      $('clueArea').innerHTML = '<p class="empty">Size changed — press “Generate puzzle” for a clue set to match.</p>';
+      $('stats').innerHTML = ''; $('uniqueArea').innerHTML = '';
+      $('clueLegend').classList.add('hidden');
+      hideAnswer(); $('btnAnswer').disabled = true; $('btnCopy').disabled = true;
+    } else {
+      refreshOutput();
+    }
+  });
+
+  $('nChars').addEventListener('change', updateSizeNote);
+  $('nCharacs').addEventListener('change', updateSizeNote);
+
+  $('btnGenerate').addEventListener('click', generate);
+
+  $('btnWalk').addEventListener('click', function () {
+    if (!puzzle) return;
+    walkShown = !walkShown;
+    if (walkShown) renderWalk(labels());
+    $('walkArea').classList.toggle('hidden', !walkShown);
+    $('btnWalkCopy').classList.toggle('hidden', !walkShown);
+    this.textContent = walkShown ? 'Hide worked solution' : 'Show worked solution';
+  });
+
+  $('btnWalkCopy').addEventListener('click', function () {
+    var txt = walkPlainText(labels()), btn = this;
+    var done = function () { flash(btn, 'Copied'); };
+    if (navigator.clipboard && navigator.clipboard.writeText)
+      navigator.clipboard.writeText(txt).then(done, function () { fallback(txt, done); });
+    else fallback(txt, done);
+  });
+
+  $('btnOrder').addEventListener('click', function () {
+    if (!puzzle) return;
+    orderShown = !orderShown;
+    $('orderArea').classList.toggle('hidden', !orderShown);
+    this.textContent = orderShown ? 'Hide solve order' : 'Show solve order';
+  });
+
+  $('btnAnswer').addEventListener('click', function () {
+    if (!puzzle) return;
+    answerShown = !answerShown;
+    $('answerArea').classList.toggle('hidden', !answerShown);
+    this.textContent = answerShown ? 'Hide answer' : 'Show answer';
+  });
+
+  $('btnCopy').addEventListener('click', function () {
+    if (!puzzle) return;
+    var txt = clueText(), btn = this;
+    var done = function () {
+      btn.textContent = 'Copied';
+      setTimeout(function () { btn.textContent = 'Copy clues as text'; }, 1400);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(done, function () { fallback(txt, done); });
+    } else fallback(txt, done);
+  });
+
+  function fallback(txt, done) {
+    var ta = document.createElement('textarea');
+    ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { }
+    document.body.removeChild(ta);
+  }
+
+  /* ---------- save and load ---------- */
+
+  function currentState() {
+    var N = n(), K = k(), i, c;
+    var chars = [], characs = [];
+    for (i = 0; i < N; i++) chars.push(model.characters[i]);
+    for (c = 0; c < K; c++) {
+      var vals = [];
+      for (i = 0; i < N; i++) vals.push(model.characteristics[c].values[i]);
+      characs.push({ name: model.characteristics[c].name, values: vals });
+    }
+    var st = {
+      n: N, k: K, density: parseInt($('orDensity').value, 10),
+      charactersName: model.charactersName,
+      gridTitle: $('gridTitle').value,
+      characters: chars, characteristics: characs
+    };
+    // only include a puzzle if one is on screen and matches the current size
+    if (puzzle && puzzle.n === N && puzzle.k === K) {
+      st.solution = puzzle.solution;
+      st.clues = puzzle.clues;
+    }
+    return st;
+  }
+
+  /* The deduction order is worth keeping with a saved puzzle: it is what tells
+     an author which fact the title should point at. */
+  function orderLines(st, L) {
+    var a = LogicOrder.analyse(st.n, st.k, LogicStore.factsFromClues(st.clues));
+    if (!a || !a.complete) return null;
+    var out = ['DEDUCTION ORDER'], i, c;
+    var describe = function (f) {
+      return L.characters[f.i] + ' - ' + L.characteristics[f.c].name + ': ' +
+        L.characteristics[f.c].values[f.v];
+    };
+    var lastBits = [];
+    for (i = 0; i < a.last.length; i++) lastBits.push(describe(a.last[i]));
+    out.push('# The number is the earliest stage each fact could be worked out.');
+    out.push('# Solved in ' + a.stages + ' stages. Last to be settled: ' + lastBits.join('; ') + '.');
+
+    var head = [L.charactersName], rows = [];
+    for (c = 0; c < st.k; c++) head.push(L.characteristics[c].name);
+    rows.push(head);
+    for (i = 0; i < st.n; i++) {
+      var r = [L.characters[i]];
+      for (c = 0; c < st.k; c++) r.push(String(a.stage[c][i]));
+      rows.push(r);
+    }
+    var wid = [];
+    for (c = 0; c < head.length; c++) {
+      wid[c] = 0;
+      for (i = 0; i < rows.length; i++) wid[c] = Math.max(wid[c], rows[i][c].length);
+    }
+    for (i = 0; i < rows.length; i++) {
+      var line = [];
+      for (c = 0; c < head.length; c++) {
+        var cell = rows[i][c];
+        line.push(c === head.length - 1 ? cell : cell + new Array(wid[c] - cell.length + 1).join(' '));
+      }
+      out.push('  ' + line.join('  '));
+    }
+    return out;
+  }
+
+  /* The worked solution and the deduction order both belong with an archived
+     puzzle: one is what you publish, the other tells you what to call it. */
+  function referenceExtras(st, L) {
+    var out = [], i;
+    var walk = walkPlainText(L);
+    if (walk) {
+      out.push('WORKED SOLUTION');
+      var lines = walk.split('\n');
+      for (i = 0; i < lines.length; i++) out.push(lines[i]);
+      out.push('');
+    }
+    var ord = orderLines(st, L);
+    if (ord) for (i = 0; i < ord.length; i++) out.push(ord[i]);
+    return out;
+  }
+
+  function saveNote(msg, bad) {
+    var el = $('saveNote');
+    el.className = bad ? 'warn' : 'note';
+    el.textContent = msg;
+  }
+
+  $('btnSave').addEventListener('click', function () {
+    var st = currentState();
+    var L = labelsFor(st.n, st.k);
+    var text = LogicStore.write(st, function (phrase) {
+      return LogicCore.statementText(phrase, L);
+    }, st.clues ? referenceExtras(st, L) : null);
+    var base = ($('gridTitle').value || '').trim().toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    saveBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }),
+      (base || 'logic-puzzle') + '.txt');
+    saveNote(st.clues
+      ? 'Saved the labels, the clues and the solution.'
+      : 'Saved the labels. Generate a puzzle first if you want the clues saved too.');
+  });
+
+  $('btnLoad').addEventListener('click', function () { $('loadFile').click(); });
+
+  $('loadFile').addEventListener('change', function () {
+    var file = this.files && this.files[0];
+    this.value = '';                       // so the same file can be picked twice
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onerror = function () { saveNote('That file could not be read.', true); };
+    reader.onload = function () {
+      var result = LogicStore.read(String(reader.result));
+      if (!result.ok) { saveNote('Could not load: ' + result.error, true); return; }
+      applyLoaded(result.state, file.name);
+    };
+    reader.readAsText(file);
+  });
+
+  /*
+    Nothing on screen changes until the file has been checked all the way
+    through - including re-solving the clues it contains.  A file that has been
+    truncated or hand-edited into an unsolvable state is refused rather than
+    half-loaded over the top of good work.
+  */
+  function applyLoaded(st, filename) {
+    var facts = null, loadedStats = null;
+    if (st.clues) {
+      facts = LogicStore.factsFromClues(st.clues);
+      if (LogicCore.countSolutions(st.n, st.k, facts, 2) !== 1) {
+        saveNote('Could not load: the clues in that file no longer have exactly one solution.', true);
+        return;
+      }
+      if (!LogicCore.allEithersExclusive(facts, st.solution)) {
+        saveNote('Could not load: an “either … or” clue in that file does not have exactly one true option.', true);
+        return;
+      }
+      if (!LogicCore.fullyDeduced(LogicCore.propagate(st.n, st.k, facts))) {
+        saveNote('Could not load: the clues in that file cannot be solved by deduction.', true);
+        return;
+      }
+      loadedStats = LogicCore.statsOf(st.clues);
+    }
+
+    var i, c;
+    $('nChars').value = String(st.n);
+    $('nCharacs').value = String(st.k);
+    $('orDensity').value = String(st.density);
+    model.charactersName = st.charactersName;
+    for (i = 0; i < st.n; i++) model.characters[i] = st.characters[i];
+    for (c = 0; c < st.k; c++) {
+      model.characteristics[c].name = st.characteristics[c].name;
+      for (i = 0; i < st.n; i++)
+        model.characteristics[c].values[i] = st.characteristics[c].values[i];
+    }
+    $('gridTitle').value = st.gridTitle;
+
+    renderLabelFields();
+
+    if (st.clues) {
+      puzzle = {
+        n: st.n, k: st.k, solution: st.solution,
+        constraints: facts, clues: st.clues, stats: loadedStats
+      };
+      hideAnswer();
+      $('btnAnswer').disabled = false;
+      $('btnCopy').disabled = false;
+      $('btnOrder').disabled = false;
+      $('btnWalk').disabled = false;
+      $('btnSave').disabled = false;
+      refreshOutput();
+      saveNote('Loaded ' + filename + ': ' + loadedStats.clues + ' clues, checked for a single solution.');
+    } else {
+      puzzle = null;
+      $('stats').innerHTML = ''; $('uniqueArea').innerHTML = '';
+      $('clueArea').innerHTML = '<p class="empty">Labels loaded — press “Generate puzzle” for a clue set.</p>';
+      $('clueLegend').classList.add('hidden');
+      hideAnswer();
+      $('btnAnswer').disabled = true; $('btnCopy').disabled = true;
+      $('btnOrder').disabled = true; $('btnWalk').disabled = true;
+      $('btnSave').disabled = false;
+      saveNote('Loaded the labels from ' + filename + '. That file held no puzzle.');
+    }
+    refreshGrid();
+  }
+
+  $('btnGridSvg').addEventListener('click', function () {
+    var svg = LogicGrid.toSVG(buildGrid());
+    saveBlob(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), gridFileName('svg'));
+    flash(this, 'Saved');
+  });
+
+  $('btnGridPng').addEventListener('click', function () {
+    var m = buildGrid();
+    // aim at roughly 300 dpi across a printed page width
+    var scale = Math.max(2, Math.min(6, 2600 / Math.max(m.width, m.height)));
+    var cv = document.createElement('canvas');
+    cv.width = Math.round(m.width * scale);
+    cv.height = Math.round(m.height * scale);
+    LogicGrid.drawCanvas(m, cv.getContext('2d'), scale);
+
+    /* Encode synchronously.  toBlob's callback runs after the click has been
+       forgotten, and a browser will quietly refuse a download that is no
+       longer attached to a user action. */
+    var data = cv.toDataURL('image/png').split(',')[1];
+    var bin = atob(data), arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    saveBlob(new Blob([arr], { type: 'image/png' }), gridFileName('png'));
+    flash(this, 'Saved');
+  });
+
+  $('btnGridPrint').addEventListener('click', function () {
+    $('printArea').innerHTML = LogicGrid.toSVG(buildGrid());
+    window.print();
+  });
+
+  $('gridTitle').addEventListener('input', refreshGrid);
+
+  renderLabelFields();
+  refreshGrid();
+  $('btnSave').disabled = false;   // labels alone are worth saving
+})();
+</script>
+</body>
+</html>

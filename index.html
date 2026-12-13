@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Puzzle Makers</title>
+<style>
+  :root {
+    --bg: #f4f6fa;
+    --card: #ffffff;
+    --ink: #1c2433;
+    --muted: #5b6577;
+    --accent: #1f4e9c;
+    --line: #dde3ee;
+    --tag-bg: #e8eef9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161f;
+      --card: #1c2230;
+      --ink: #eef1f7;
+      --muted: #a4adbf;
+      --accent: #8db4ff;
+      --line: #2c3548;
+      --tag-bg: #26304a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.4;
+  }
+  header { padding: 28px 16px 8px; max-width: 760px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 1.6rem; }
+  h2 { margin: 22px 0 8px; font-size: 1.1rem; color: var(--muted); font-weight: 650; }
+  header p { margin: 0; color: var(--muted); }
+  main { max-width: 760px; margin: 0 auto; padding: 4px 16px 40px; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  a.tool {
+    display: block;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 16px;
+    text-decoration: none;
+    color: inherit;
+  }
+  a.tool:active, a.tool:hover { border-color: var(--accent); }
+  .name { font-weight: 650; color: var(--accent); font-size: 1.05rem; }
+  .desc { color: var(--muted); font-size: 0.93rem; margin-top: 2px; }
+  .tags { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag {
+    background: var(--tag-bg); color: var(--ink);
+    font-size: 0.75rem; padding: 2px 8px; border-radius: 10px;
+  }
+  footer { max-width: 760px; margin: 0 auto; padding: 0 16px 32px; color: var(--muted); font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Puzzle Makers</h1>
+  <p>Puzzle generators that produce PDF worksheets and KDP booklets. Tap a title to open it.</p>
+</header>
+<main>
+  <h2>Puzzle generators</h2>
+  <ul>
+    <li><a class="tool" href="battleship/"><div class="name">Battleship</div><div class="desc">Sink the fleet using only the row and column totals. 6&times;6, 8&times;8 and 10&times;10 grids, four difficulties, with a play-on-screen mode.</div><div class="tags"><span class="tag">A4</span><span class="tag">A5</span><span class="tag">KDP 6&times;9</span><span class="tag">KDP 8.5&times;11</span><span class="tag">Booklet</span></div></a></li>
+    <li><a class="tool" href="binary-puzzle/"><div class="name">Binary Puzzle</div><div class="desc">Fill the grid with 0s and 1s, no three in a row and every row and column balanced. Rectangular grids from 6 to 14, generate your own or enter a puzzle to solve.</div><div class="tags"><span class="tag">A4</span><span class="tag">KDP 6&times;9</span><span class="tag">Booklet</span></div></a></li>
+    <li><a class="tool" href="futoshiki/"><div class="name">Futoshiki</div><div class="desc">Fill the grid so each row and column holds every digit once, obeying the &lt; and &gt; clues between neighbouring cells. Six difficulties from Very Easy to Challenge, with a class set option.</div><div class="tags"><span class="tag">A4</span><span class="tag">A5</span><span class="tag">6&times;9</span><span class="tag">Booklet</span></div></a></li>
+    <li><a class="tool" href="number-path/"><div class="name">Number Path</div><div class="desc">Fill the grid with a single unbroken path of consecutive numbers. Grids from 5&times;5 to 10&times;10 in four difficulties, with an optional instructions paragraph.</div><div class="tags"><span class="tag">A4</span><span class="tag">A5</span><span class="tag">KDP 6&times;9</span><span class="tag">KDP 8.5&times;11</span><span class="tag">Booklet</span></div></a></li>
+    <li><a class="tool" href="story-logic/"><div class="name">Story Logic</div><div class="desc">Builds a set of logical clues with exactly one solution, ready to rewrite as story prose, with the solving grid, a worked solution and the deduction order. Saves and loads puzzles as text files.</div><div class="tags"><span class="tag">Grid as SVG / PNG / print</span></div></a></li>
+    <li><a class="tool" href="sudoku/"><div class="name">Sudoku</div><div class="desc">Generator and solver for 9&times;9 and 6&times;6 puzzles from Very Easy to Hard, or enter your own. Pen and pencil modes on screen, plus PDF export.</div><div class="tags"><span class="tag">A4</span><span class="tag">A5</span><span class="tag">KDP 6&times;9</span><span class="tag">Booklet</span></div></a></li>
+  </ul>
+
+  <h2>Book-making tools</h2>
+  <ul>
+    <li><a class="tool" href="booklet-assembler/"><div class="name">Booklet Assembler</div><div class="desc">Joins the contents, intro pages and each generator's PDF into one KDP-ready booklet. Pads sections to even page counts, places the answers where you choose and stamps page numbers.</div><div class="tags"><span class="tag">KDP 6&times;9</span></div></a></li>
+    <li><a class="tool" href="kdp-to-a4-draft/"><div class="name">KDP to A4 Draft Copy</div><div class="desc">Enlarges a 6&times;9 interior PDF onto A4 sheets and stamps a pale diagonal watermark, for review or evaluation copies.</div><div class="tags"><span class="tag">KDP 6&times;9 &rarr; A4</span></div></a></li>
+  </ul>
+</main>
+<footer>Latest builds. Everything runs in your browser and nothing is uploaded.</footer>
+</body>
+</html>
