@@ -166,7 +166,7 @@
     </div>
     <div class="field">
       <label for="puzzleCount">Number of puzzles</label>
-      <input type="number" id="puzzleCount" value="6" min="1" max="60">
+      <input type="number" id="puzzleCount" value="6" min="1" max="300">
     </div>
     <div class="row2">
       <div class="field">
@@ -1823,7 +1823,7 @@ self.onmessage = function (ev) {
       rows: size,
       cols: size,
       difficulty: el('difficulty').value,
-      count: Math.max(1, Math.min(60, parseInt(el('puzzleCount').value, 10) || 1)),
+      count: Math.max(1, Math.min(300, parseInt(el('puzzleCount').value, 10) || 1)),
       puzzlesPerPage: Math.max(1, parseInt(el('puzzlesPerPage').value, 10) || 1),
       answersPerPage: Math.max(1, parseInt(el('answersPerPage').value, 10) || 1),
       pageSize: el('pageSize').value,

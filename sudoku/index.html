@@ -216,6 +216,15 @@
           <option value="42">42 per page</option>
         </select>
       </div>
+      <div class="row" style="align-items:center; flex-wrap:wrap;" id="classSetRow">
+        <span style="font-size:.85rem; color:#555;">Class set:</span>
+        <select id="classSetDiff" title="Difficulty for the class set">
+          <option value="easy">Easy</option>
+          <option value="medium">Medium</option>
+        </select>
+        <button id="classSetBtn" type="button">32 A4 worksheets</button>
+        <span style="font-size:.8rem; color:#555; width:100%;">One quick click: A4, 6 per page, 32 pages of the chosen difficulty (192 different puzzles), no cover page, answers at the back.</span>
+      </div>
       <button id="exportBtn">Export PDF</button>
     </div>
 
@@ -1666,6 +1675,18 @@ updateKdpControlsVisibility();
 
 // initial load
 generateAndLoad();
+
+// Class set quick setting: 32 A4 pages, 6 per page, one difficulty, no cover, answers at the back.
+document.getElementById('classSetBtn').addEventListener('click', () => {
+  const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); };
+  set('paperSizeSelect', 'a4');
+  set('diffSelect', document.getElementById('classSetDiff').value);
+  set('perPageSelect', '6');
+  set('pageCountInput', '32');
+  set('answersPerPageSelect', '20');
+  document.getElementById('includeCoverCheck').checked = false;
+  document.getElementById('exportBtn').click();
+});
 </script>
 </body>
 </html>

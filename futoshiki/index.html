@@ -144,7 +144,7 @@
       </div>
       <div class="field">
         <label for="singleCount">How many puzzles?</label>
-        <input type="number" id="singleCount" value="6" min="1" max="60">
+        <input type="number" id="singleCount" value="6" min="1" max="300">
       </div>
     </div>
 
@@ -202,6 +202,14 @@
       </select>
     </div>
 
+    <div class="field" id="classSetRow">
+      <label for="classSetDiff">Class set (quick setting)</label>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <select id="classSetDiff"><option value="Easy">Easy</option><option value="Medium">Medium</option></select>
+        <button id="classSetBtn" type="button">32 A4 worksheets</button>
+      </div>
+      <div class="hint">One click: A4, 6 per page, 32 pages of the chosen difficulty (192 different puzzles), no cover page, answers at the back.</div>
+    </div>
     <button id="generateBtn">Generate PDF</button>
     <div id="status"></div>
   </div>
@@ -1498,6 +1506,19 @@ function addHowToCover(doc, font, boldFont, rgb, opts) {
   newPreview();
 })();
 
+
+// Class set quick setting: 32 A4 pages, 6 per page, one difficulty, no cover, answers at the back.
+document.getElementById('classSetBtn').addEventListener('click', () => {
+  const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); };
+  document.getElementById('modeSingleBtn').click();
+  set('difficultySelect', document.getElementById('classSetDiff').value);
+  set('singleCount', '192');
+  set('paperSizeSelect', 'A4');
+  set('nUpSelect', '6');
+  set('answersPerPageSelect', '30');
+  document.getElementById('includeCover').checked = false;
+  document.getElementById('generateBtn').click();
+});
 </script>
 
 </body>

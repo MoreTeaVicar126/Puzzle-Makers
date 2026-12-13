@@ -450,7 +450,7 @@
       <div class="export-row" id="nonKdpFieldsRow">
         <div class="export-field">
           <label for="exportSingleCount">Number of puzzles (non-KDP)</label>
-          <input type="number" id="exportSingleCount" value="6" min="1" max="60">
+          <input type="number" id="exportSingleCount" value="6" min="1" max="300">
         </div>
         <div class="export-field">
           <label for="exportSingleDifficulty">Difficulty (non-KDP)</label>
@@ -2008,7 +2008,7 @@ function addHowToCover(doc, font, boldFont, rgb, opts) {
 
     // Non-KDP: single difficulty, flat puzzle list.
     var difficulty = exportSingleDifficulty.value;
-    var singleCount = Math.max(1, Math.min(60, parseInt(exportSingleCount.value, 10) || 1));
+    var singleCount = Math.max(1, Math.min(300, parseInt(exportSingleCount.value, 10) || 1));
     setExportBusy(true);
     setExportStatus('');
     try {

@@ -201,7 +201,7 @@
       <input class="pdf-field" id="pdfTitle" type="text" value="Number Sum Puzzles">
     </label>
     <label>Number of puzzles
-      <input class="pdf-field" id="pdfCount" type="number" min="1" max="60" value="6">
+      <input class="pdf-field" id="pdfCount" type="number" min="1" max="300" value="6">
     </label>
     <label>Grid sizes to include (comma-separated, 4–6)
       <input class="pdf-field" id="pdfSizes" type="text" value="4,5,6">
@@ -1053,7 +1053,7 @@ global.NumberSumPDF = { buildPdf, buildKdpPdf, drawGrid, PAGE_SIZES, KDP_PAGE_SI
   }
 
   async function exportPdf() {
-    const count = Math.max(1, Math.min(60, parseInt(el('pdfCount').value, 10) || 6));
+    const count = Math.max(1, Math.min(300, parseInt(el('pdfCount').value, 10) || 6));
     const pageSize = el('pageSize').value;
     const nUp = parseInt(el('nUp').value, 10);
     const mixDiff = el('pdfDifficulty').value;
